@@ -1,0 +1,3 @@
+run1: VmRSS=3040kB Threads(proc)=1 ps-L=1 wakeups_4s: voluntary=0 nonvoluntary=0
+run2: VmRSS=2988kB Threads(proc)=1 ps-L=1 wakeups_4s: voluntary=0 nonvoluntary=0
+run3: VmRSS=2916kB Threads(proc)=1 ps-L=1 wakeups_4s: voluntary=0 nonvoluntary=0

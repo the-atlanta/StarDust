@@ -1,0 +1,27 @@
+[package]
+name = "r1bench"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = []
+alloc_system = []
+alloc_mimalloc = ["dep:mimalloc"]
+alloc_jemalloc = ["dep:tikv-jemallocator"]
+jem_tune = ["alloc_jemalloc"]
+
+[dependencies]
+mimalloc = { version = "0.1", optional = true }
+tikv-jemallocator = { version = "0.6", optional = true }
+compact_str = "0.9"
+smartstring = "1"
+smallvec = "1"
+bumpalo = "3"
+typed-arena = "2"
+string-interner = "0.19"
+lasso = { version = "0.7", features = ["multi-threaded"] }
+
+[profile.release]
+# намеренно «дефолтный» release: оптимизации размера — отдельная матрица
+opt-level = 2
+debug = false

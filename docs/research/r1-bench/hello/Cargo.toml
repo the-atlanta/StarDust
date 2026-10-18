@@ -1,0 +1,18 @@
+cargo-features = ["panic-immediate-abort"]
+
+[package]
+name = "hello"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = []
+alloc_mimalloc = ["dep:mimalloc"]
+alloc_jemalloc = ["dep:tikv-jemallocator"]
+
+[dependencies]
+mimalloc = { version = "0.1", optional = true }
+tikv-jemallocator = { version = "0.6", optional = true }
+
+[profile.release]
+opt-level = 3

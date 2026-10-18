@@ -1,2 +1,8 @@
 /target
 *.log
+# бенч-харнессы ресёрча: build-артефакты
+docs/research/r1-bench/target/
+docs/research/r1-bench/logs/
+docs/research/r1-bench/hello/t/
+docs/research/r1-bench/hello/out/
+docs/research/r1-bench/hello/err.log

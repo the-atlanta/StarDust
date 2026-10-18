@@ -1,0 +1,18 @@
+[package]
+name = "r2bench"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ttf-parser = "0.25"
+fontdue = "0.9"
+ab_glyph = "0.2"
+swash = "0.2"
+rustybuzz = "0.20"
+cosmic-text = "0.19"
+unicode-segmentation = "1"
+taffy = "0.8"
+
+[profile.release]
+debug = false
+opt-level = 2
