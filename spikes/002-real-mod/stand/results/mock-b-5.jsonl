@@ -1,0 +1,6 @@
+{"ts": 1792400321.7725592, "kind": "/api/server/telemetry", "body": "{\"players\":[\"Bot2\"],\"tps\":20.0,\"mspt\":49.63562601333334}"}
+{"ts": 1792400336.4254596, "kind": "/api/server/telemetry", "body": "{\"players\":[],\"tps\":20.0,\"mspt\":49.98141401666667}"}
+{"ts": 1792400351.3931906, "kind": "/api/server/telemetry", "body": "{\"players\":[],\"tps\":20.0,\"mspt\":49.99053313333333}"}
+{"ts": 1792400366.3916368, "kind": "/api/server/telemetry", "body": "{\"players\":[],\"tps\":19.99990280047239,\"mspt\":50.00024332666667}"}
+{"ts": 1792400381.3921266, "kind": "/api/server/telemetry", "body": "{\"players\":[],\"tps\":20.0,\"mspt\":49.99936162666666}"}
+{"ts": 1792400396.3918655, "kind": "/api/server/telemetry", "body": "{\"players\":[],\"tps\":19.999995600000968,\"mspt\":50.000011}"}

@@ -1,0 +1,152 @@
+[
+  {
+    "side": "a",
+    "idx": 1,
+    "pid": 2397708,
+    "startup_s": 16.715,
+    "say_sent": 2000,
+    "bots": [
+      {
+        "name": "Bot0",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot1",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot2",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot3",
+        "chats_sent": 25,
+        "joined": true
+      }
+    ],
+    "rss_peak_mb": 2457.4,
+    "rss_median_mb": 2448.2,
+    "wall_total_s": 116.2,
+    "cant_keep_up_count": 0,
+    "ms_behind_max": 0,
+    "spark_tps_1m_5m_15m": [
+      20.0,
+      20.0,
+      20.0,
+      20.0
+    ],
+    "spark_mspt_min_med_p95_max": [
+      0.4,
+      0.7,
+      1.1,
+      5.0
+    ],
+    "telemetry_count": 6,
+    "tps_median": 20.000143033022916,
+    "mspt_median": 10.502522976640712,
+    "mspt_max": 21.165542839464884
+  },
+  {
+    "side": "a",
+    "idx": 2,
+    "pid": 2399563,
+    "startup_s": 17.522,
+    "say_sent": 2000,
+    "bots": [
+      {
+        "name": "Bot0",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot1",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot2",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot3",
+        "chats_sent": 25,
+        "joined": true
+      }
+    ],
+    "rss_peak_mb": 2522.7,
+    "rss_median_mb": 2518.5,
+    "wall_total_s": 117.0,
+    "cant_keep_up_count": 0,
+    "ms_behind_max": 0,
+    "spark_tps_1m_5m_15m": [
+      20.0,
+      20.0,
+      20.0,
+      20.0
+    ],
+    "spark_mspt_min_med_p95_max": [
+      0.4,
+      0.6,
+      1.1,
+      4.1
+    ],
+    "telemetry_count": 6,
+    "tps_median": 20.00010376053831,
+    "mspt_median": 11.278947674082314,
+    "mspt_max": 22.985170535117057
+  },
+  {
+    "side": "a",
+    "idx": 3,
+    "pid": 2401417,
+    "startup_s": 17.934,
+    "say_sent": 2000,
+    "bots": [
+      {
+        "name": "Bot0",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot1",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot2",
+        "chats_sent": 25,
+        "joined": true
+      },
+      {
+        "name": "Bot3",
+        "chats_sent": 25,
+        "joined": true
+      }
+    ],
+    "rss_peak_mb": 2500.6,
+    "rss_median_mb": 2492.7,
+    "wall_total_s": 117.5,
+    "cant_keep_up_count": 0,
+    "ms_behind_max": 0,
+    "spark_tps_1m_5m_15m": [
+      20.0,
+      20.0,
+      20.0,
+      20.0
+    ],
+    "spark_mspt_min_med_p95_max": [
+      0.4,
+      0.6,
+      1.1,
+      10.3
+    ],
+    "telemetry_count": 6,
+    "tps_median": 19.999947788136303,
+    "mspt_median": 10.470378469410456,
+    "mspt_max": 21.818026454849498
+  }
+]

@@ -1,9 +1,23 @@
-mod-loader="javafml"
-loaderVersion="[2,)"
-license="MIT"
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
 
 [[mods]]
-modId="stardust_rs"
-version="${version}"
-displayName="Stardust RS (rcj spike 002)"
-description='''Server-side StarDust subset with a Rust core compiled to JVM bytecode (rustc_codegen_jvm).'''
+modId = "stardust_rs"
+version = "${version}"
+displayName = "Stardust RS (rcj spike 002)"
+description = '''Server-side StarDust subset with a Rust core compiled to JVM bytecode (rustc_codegen_jvm).'''
+
+[[dependencies.stardust_rs]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,22)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.stardust_rs]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"

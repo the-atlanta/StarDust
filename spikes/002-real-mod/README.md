@@ -1,60 +1,143 @@
 # Спайк 002: реальный мод A/B — Java vs Rust→JVM (rcj) на серверном клее
 
-**Дата:** 2026-10-19 · **Статус:** в работе
+**Дата:** 2026-10-19 · **Вердикт: VALIDATED**
 **Гипотеза:** реальный серверный мод StarDust — в основном клей к JVM API
 (события NeoForge, HTTP, конфиг), а не вычисления; на такой нагрузке цена
-rcj (спайк 001: ×624 на CPU-bound) может оказаться терпимой.
+rcj (спайк 001: ×624 на CPU-bound) может оказаться терпимой. **Подтверждена
+на реальном сервере под скриптованной нагрузкой.**
+
+## Таблица A vs B (медианы; база = 5 прогонов, шторм = 3 прогона)
+
+| Метрика | A: Java-мод (база) | B: rcj-мод (база) | A (шторм 2000 say) | B (шторм 2000 say) |
+|---|---|---|---|---|
+| Стартап до "Done", с | 16.59 | **14.40** (−13%) | 17.52 | **14.59** (−17%) |
+| TPS (spark, окна 10с/1м/5м/15м) | 20.0 | 20.0 | 20.0 | 20.0 |
+| MSPT med, мс (spark, 10с) | 0.7 | 0.8 | 0.6 | 0.8 |
+| MSPT p95, мс (spark, 10с) | 1.1 | 1.3 | 1.1 | 1.2 |
+| MSPT max, мс (spark, 10с) | 4.5 | 7.7 | 5.0 | 7.4 |
+| RSS peak, МБ | 2495.6 | **2071.1** (−17%) | 2500.6 | **2044.7** (−18%) |
+| "Can't keep up" за все прогоны | 0 | 0 | 0 | 0 |
+| Телеметрий доставлено в мок | 30/30 | 30/30 | 18/18 | 18/18 |
+| Бот-сессии (join→25 chat→quit) | 20/20 | 20/20 | 12/12 | 12/12 |
+
+Нагрузка на прогон: 95 с жизни сервера, `say`-шторм (база: 400 @ 10/с; шторм:
+2000 @ 40/с) в консоль + 4 последовательных бота (join → 25 чатов @ 80 мс →
+quit). Конфиг: `-Xms2G -Xmx2G`, мир прегенерирован и копируется, Spark 1.10.97
+на обеих сторонах как независимый измеритель MSPT/TPS.
+
+## Интерпретация
+
+- **Цена rcj на клее терпима**: +0.1 мс к медиане тика, +0.2 мс к p95 — внутри
+  шума и бюджета тика (50 мс). Ни одного отставания за 16 прогонов.
+- Пер-тиковый вызов Java→rcj (`stardust_on_tick` каждый тик + Utf8View-аллокации)
+  виден только в хвосте (max 4.5→7.7 мс) — GC-аллокации на границе, не вычисления.
+- **Стартап B быстрее** несмотря на +15k классов rcj в jar: сканирование
+  аннотаций FML по ним дешёвое (аннотаций почти нет), а конструктор A
+  регистрирует 12 слушателей и тянет TAB/Gson-путь. Разница стабильна
+  (A: 16.2–17.9 с, B: 13.5–15.0 с, без пересечений), но направлена она не
+  "rcj быстрее", а "15k rcj-классов НЕ тормозят стартап".
+- **RSS B ниже на ~400 МБ** — A держит больше прогретых классов/структур
+  (TAB API, Gson-кеши). Оба стартуют с `-Xms2G` (пол для обоих). Вывод:
+  rcj-рантайм в клеевом сценарии не добавляет заметной памяти.
+
+## Честные оговорки к метрикам
+
+- **Телеметрия mspt A и B семантически различается.** A при наличии Spark шлёт
+  его `MINUTES_1`-mean (≈9.6 мс — окно включает стартап-тики). B повторяет
+  fallback-формулу A `Σ(now−prev)/n`, которая измеряет **период тика**, а не
+  работу: при 20 TPS всегда ≈50.0 (это точное поведение fallback-ветки A без
+  Spark — квирк исходного кода, воспроизведён намеренно). Сравнение MSPT выше —
+  по консоли `spark tps`, независимой от обеих сторон.
+- Консольный `say` **не триггерит** `ServerChatEvent` (это player-chat событие);
+  шторм грузит broadcast-путь (в т.ч. PlayerListMixin у A). Реальную чат-нагрузку
+  дал самописный бот (protocol 767, unsigned chat, `enforce-secure-profile=false`).
+- Нагрузка — клеевая и лёгкая по CPU. Вывод спайка 001 (чистые вычисления в rcj
+  катастрофичны) не отменяется: выносить в Rust можно логику событий/конфига/JSON/
+  HTTP, но не физику/итерации по сущностям.
 
 ## Версии и исходники
 
-- **Сторона A:** `/home/nika/stardust-ref/stardust-mod`, git `d7cb658`
-  («feat: ветка Fabric Loader в рантайме лаунчера»), мод `stardust-mod` 0.4.9.
-  В репозитории **нет gradle.properties** — версии объявлены в `build.gradle`:
-  NeoForge **21.1.234** (Minecraft **1.21.1**), плагин `net.neoforged.moddev`
-  2.0.78, Java toolchain 21.
-- **Сторона B:** `side-b/` — Java-шим `stardust_rs` (тот же NeoForge 21.1.234)
-  + Rust-ядро `stardust_core` (rcj, pinned nightly из `cargo jvm setup`).
-- **JDK:** Temurin 21.0.12.1+1 (из спайка 001).
-- **Стенд:** NeoForge dedicated server 21.1.234, `online-mode=false`,
-  `eula=true`, мир прегенерирован один раз и копируется в каждый прогон.
-  Мок auth-server: `mock_server.py` (python http.server, лог в JSONL).
+- **Сторона A:** `/home/nika/stardust-ref/stardust-mod`, git `d7cb658`, мод
+  `stardust-mod` 0.4.9. В репозитории **нет gradle.properties** — версии в
+  `build.gradle`: NeoForge **21.1.234** (Minecraft **1.21.1**), плагин
+  `net.neoforged.moddev` 2.0.78, Java 21. Собрана как есть
+  (`side-a/build.log`), jar: 3.9 МБ, 21 класс.
+- **Сторона B:** `side-b/` — Java-шим `stardust_rs` (119 строк,
+  `shim/src/.../StardustRsMod.java`) + Rust-ядро `stardust_core` (452 строки
+  std-only, `rust-core/src/`), тот же NeoForge 21.1.234. jar: 17.5 МБ,
+  15 242 класса (15 205 — rcj std/runtime).
+- **JDK:** Temurin 21.0.12.1+1. **Стенд:** `stand/` (installer 21.1.234,
+  `harness.py`, `bot.py`, `mock_server.py`, `results/*.json`).
 
-## Сабсет стороны B (что реализовано)
+## Сабсет B (4 пункта задания)
 
-1. join/quit телеметрия (PlayerLoggedIn/Out → Rust-счётчики + [+]/[-] в чат);
-2. chat-listener (ServerChatEvent → cancel → rebroadcast `[name] text`, счётчик в Rust);
-3. загрузка конфига `config/stardust-server.properties` (Rust, тот же файл/ключи, что у A);
-4. HTTP POST телеметрии `{players, tps, mspt}` на `POST {auth-url}/api/server/telemetry`
-   каждые 300 тиков, асинхронно (очередь + поток в Rust), формулы mspt/tps
-   идентичны fallback-ветке A (Spark на стенде нет).
+1. **join/quit-телеметрия** — `PlayerLoggedIn/OutEvent` → счётчики и лог в
+   Rust + кастомные `[+]`/`[-]` сообщения (без TAB-зависимых бейджей);
+2. **chat-listener** — `ServerChatEvent` → cancel → rebroadcast `[name] text`
+   + счётчик в Rust;
+3. **конфиг** — Rust читает тот же `config/stardust-server.properties`
+   (те же ключи, приоритет env > файл > дефолт);
+4. **HTTP POST** — каждые 300 тиков `{"players":[...],"tps":x,"mspt":y}` на
+   `{auth-url}/api/server/telemetry` с `Authorization: Bearer`, таймаут 10 с,
+   асинхронно (очередь mpsc + поток — аналог singleThreadExecutor у A).
 
-Не входит в сабсет B (и почему): TAB-интеграция (нет TAB на стенде), бейджи/градиенты
-(Component-API — JVM-only), клиентские миксины, crash-reporter. Это сознательное
-сужение до серверного телеметрического ядра.
+## Находки (блокеры и как решены)
 
-## Находка: миксины из rcj
+1. **Миксины из rcj невозможны — подтверждено компилятором.** rcj имеет
+   `#[jvm::annotation(...)]`, но макрос принимает **только struct**
+   (класс-уровень): `@Mixin(PlayerList.class)` компилируется
+   (`side-b/mixin-test`), а `@Inject` на методе — нет:
+   `error: #[jvm::annotation] requires a Rust struct`. Паттерн: точки входа
+   (@Mod, слушатели, при необходимости Java-миксины) — на Java, тела
+   делегируют в Rust. Серверному сабсету миксины не понадобились вообще:
+   шина событий NeoForge покрывает join/quit/chat/тик. (У A есть
+   PlayerListMixin — гашение ванильных join/leave; в B без него эти сообщения
+   видны. Косметика, на замеры не влияет.)
+2. **rcj-jar невалиден как NeoForge-мод: keyword-пакеты.** Пакеты вида
+   `compiler_builtins.int.shift`, `org.rustlang.core.char.*`,
+   `...sync.atomic.private.*` (25 пакетов) содержат ключевые слова Java —
+   FML/JPMS отвергает jar на старте
+   (`Invalid package name: 'int' is not a Java identifier`). Плюс один класс
+   в default-пакете. Решение: ASM-релокатор `side-b/tools/RelocateRj.java`
+   (118 классов, `int→int_` и т.п., default-пакет → `rcjroot/`).
+3. **Строковые FQCN ASM по умолчанию не ремапит.** rcj-runtime резолвит
+   codec-классы через `Class.forName` со строкой в `ldc` → после релокации
+   ClassNotFoundException убивал поток телеметрии. Лечится
+   `Remapper.mapValue` — но **только точным совпадением по карте
+   переименований**: первая версия маппила любые slash-free строки и портилa
+   сообщения об ошибках ("rcjroot.could not copy managed Rust value") и ломала
+   копирование Utf8View (SliceView constructor lookup). Урок зафиксирован в
+   коде релокатора. Также добавлен `catch_unwind` вокруг отправки — воркер
+   переживает панику одной отправки.
+4. **Мод A требует Spark в рантайме.** Без `spark-neoforge.jar` в mods/ A
+   падает на конструировании мода:
+   `NoClassDefFoundError: me/lucko/spark/api/statistic/StatisticWindow$MillisPerTick`
+   (compileOnly-зависимость попала в резолв при загрузке класса). На стенде
+   Spark 1.10.97 установлен на обеих сторонах. Заодно даёт независимый
+   MSPT/TPS-измеритель.
+5. **HTTP из Rust под rcj работает** (`std::net::TcpStream`, ручной HTTP/1.1;
+   проба `side-b/probe` + 48 реальных POST'ов 200 OK на живом сервере).
+   TLS не проверялся (мок на http://; для боя понадобится либо Java-шим для
+   TLS, либо проверка rcj-сокетов под TLS — за пределами спайка).
 
-- rcj имеет `#[jvm::annotation("...", ...)]` — аннотации **уровня класса**
-  работают (`side-b/mixin-test`: `@Mixin(PlayerList.class)` на struct компилируется).
-- Аннотации **уровня метода макрос не принимает**: попытка повесить
-  `@Inject(...)` на метод impl-блока падает с
-  `error: #[jvm::annotation] requires a Rust struct` (см. вывод в `side-b/mixin-test/build.log`).
-- Следствие: mixin-handler'ы из чистого rcj невозможны. Паттерн — шим:
-  точки входа (методы с @Inject, @Mod-класс, слушатели событий) остаются на Java,
-  тела делегируют в Rust-ядро через `org.rustlang.runtime.symbols.*` (плоские
-  no_mangle extern "C" функции; строки — `Utf8View.fromJavaString`).
-- Для серверного сабсета миксины вообще не понадобились: join/quit/chat/тик
-  покрываются шиной событий NeoForge. (В A есть PlayerListMixin — гашение
-  ванильных join/leave-сообщений; в B без миксина эти сообщения видны.
-  На замеры не влияет, косметика.)
+## Воспроизведение
 
-## HTTP из Rust под rcj
+```sh
+# A: cd /home/nika/stardust-ref/stardust-mod && ./gradlew build
+# B: /home/nika/stardust/spikes/002-real-mod/side-b/build.sh   (rcj→relocate→gradle→stand/mod-b.jar)
+# Стенд: cd stand && python3 mock_server.py 18099 current-mock.jsonl &
+#        python3 harness.py a --runs 5   /   python3 harness.py b --runs 5
+```
 
-`std::net::TcpStream` работает (проба `side-b/probe`: POST на мок вернул 200,
-см. `stand/probe-telemetry.log`). HTTP/1.1 клиент написан вручную на std
-(`rust-core/src/http.rs`), таймаут 10с как у A. Только http:// (мок локальный;
-TLS из rcj не проверялся — за пределами спайка).
+## Рекомендация
 
-## Замеры (заполняется по ходу)
-
-TBD
+Архитектура «Java-шим (точки входа/миксины/JVM-API) + Rust-ядро (логика,
+конфиг, JSON, HTTP)» на rcj **жизнеспособна для клеевых серверных модов**:
+функциональный паритет сабсета достигнут, цена по тику — десятые доли
+миллисекунды, стартап и память не страдают. Издержки, которые надо принять
+осознанно: (1) jar раздувается до ~17.5 МБ rcj-рантаймом, (2) нужна
+релокация keyword-пакетов (готовый инструмент в `side-b/tools/`), (3) миксины
+и всё, что требует аннотаций на методах/параметрах, остаются на Java,
+(4) вычислительные участки в Rust не выносить (спайк 001). Следующий шаг,
+если идём дальше: проверка TLS и более тяжёлой чат/ивент-нагрузки, плюс
+прогон реального Redis/БД-клея, если он появится в моде.

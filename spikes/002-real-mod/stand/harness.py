@@ -93,6 +93,7 @@ def run_once(side: str, idx: int, duration: int, storm: int, storm_rate: float) 
         shutil.copy(os.path.join(HERE, "mod-a.jar"), mods_dir)
     else:
         shutil.copy(os.path.join(HERE, "mod-b.jar"), mods_dir)
+    shutil.copy(os.path.join(HERE, "spark-neoforge.jar"), mods_dir)
 
     with open(os.path.join(run_dir, "eula.txt"), "w") as f:
         f.write("eula=true\n")
@@ -104,6 +105,9 @@ def run_once(side: str, idx: int, duration: int, storm: int, storm_rate: float) 
         f.write(STARDUST_CONFIG)
 
     log_path = os.path.join(run_dir, "logs", "latest.log")
+    # на всякий случай: старый лог не должен дать ложный матч маркера стартапа
+    if os.path.exists(log_path):
+        os.remove(log_path)
     mock_log = os.path.join(HERE, "results", f"mock-{side}-{idx}.jsonl")
     # сбросить лог мока перед прогоном
     open(mock_log, "w").close()
@@ -175,6 +179,15 @@ def run_once(side: str, idx: int, duration: int, storm: int, storm_rate: float) 
     result["say_sent"] = sent
     bt.join(timeout=30)
     result["bots"] = bot_results
+
+    # Независимый источник TPS/MSPT: spark стоит на обеих сторонах.
+    if proc.stdin:
+        try:
+            proc.stdin.write("spark tps\n")
+            proc.stdin.flush()
+        except (BrokenPipeError, ValueError):
+            pass
+        time.sleep(3)
     rss = read_rss_kb(proc.pid)
     if rss:
         rss_samples.append(rss)
@@ -203,18 +216,42 @@ def run_once(side: str, idx: int, duration: int, storm: int, storm_rate: float) 
     # разбор серверного лога
     cant_keep_up = 0
     ms_behind = []
+    spark_tps = None
+    spark_mspt = None
     try:
         with open(log_path, errors="replace") as f:
+            pending_tps = False
+            pending_mspt = False
             for line in f:
-                if "Can't keep up!" in line:
+                clean = re.sub(r"§.", "", line)
+                if "Can't keep up!" in clean:
                     cant_keep_up += 1
-                    m = re.search(r"running (\d+)ms", line)
+                    m = re.search(r"running (\d+)ms", clean)
                     if m:
                         ms_behind.append(int(m.group(1)))
+                if "TPS from last" in clean:
+                    pending_tps = True
+                    continue
+                if "Tick durations" in clean:
+                    pending_mspt = True
+                    continue
+                if pending_tps:
+                    vals = re.findall(r"\*?([\d.]+)", clean.split("⚡]")[-1])
+                    if len(vals) >= 4:
+                        spark_tps = [float(v) for v in vals[:4]]  # 10s,1m,5m,15m
+                        pending_tps = False
+                if pending_mspt:
+                    nums = re.findall(r"([\d.]+)", clean.split("⚡]")[-1])
+                    if len(nums) >= 4:
+                        # первый блок (до ';') — окно 10s: min/med/p95/max
+                        spark_mspt = [float(v) for v in nums[:4]]
+                        pending_mspt = False
     except FileNotFoundError:
         pass
     result["cant_keep_up_count"] = cant_keep_up
     result["ms_behind_max"] = max(ms_behind) if ms_behind else 0
+    result["spark_tps_1m_5m_15m"] = spark_tps
+    result["spark_mspt_min_med_p95_max"] = spark_mspt
 
     # телеметрия из лога мока
     tps_vals, mspt_vals = [], []

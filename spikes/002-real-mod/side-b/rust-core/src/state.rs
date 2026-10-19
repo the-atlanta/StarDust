@@ -48,20 +48,28 @@ pub fn enqueue_send(cfg: Config, body: String) {
             .name("stardust-telemetry".to_string())
             .spawn(move || {
                 while let Ok((cfg, body)) = rx.recv() {
-                    let url = format!("{}/api/server/telemetry", cfg.auth_url);
-                    match crate::http::post_json(
-                        &url,
-                        &cfg.server_token,
-                        &body,
-                        Duration::from_secs(10),
-                    ) {
-                        Ok(code) => {
+                    // Пережить падение одной отправки: worker не должен умирать
+                    // (иначе вся последующая телеметрия молча теряется в канале).
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let url = format!("{}/api/server/telemetry", cfg.auth_url);
+                        crate::http::post_json(
+                            &url,
+                            &cfg.server_token,
+                            &body,
+                            Duration::from_secs(10),
+                        )
+                    }));
+                    match result {
+                        Ok(Ok(code)) => {
                             if cfg.debug {
                                 eprintln!("[stardust-core] telemetry sent: HTTP {code}");
                             }
                         }
-                        Err(e) => {
+                        Ok(Err(e)) => {
                             eprintln!("[stardust-core] telemetry failed: {e}");
+                        }
+                        Err(_) => {
+                            eprintln!("[stardust-core] telemetry panicked (worker alive)");
                         }
                     }
                 }
