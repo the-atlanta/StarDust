@@ -1,0 +1,128 @@
+// Трёхосевая типстейт-машина StarDust (SPEC §2.4, «Граф машины как данные» §2.5).
+//
+// Источник истины для stardust-graph: из этого файла генерируются типстейты
+// Rust, плоский runtime-enum, SVG/dot-граф и выполняются проверки графа
+// (достижимость, тупики, детерминизм, мёртвые рёбра) как тест.
+//
+// Правила:
+// - рёбра только внутри одной оси; межосевые гарды — сигнатуры методов
+//   (`launch()` есть только у Machine<Authed, Synced, Idle>, см. кодоген);
+// - терминальная вершина = осознанный тупик (единственный выход — смена
+//   оси снаружи), помечается `terminal=true`;
+// - ошибки — первоклассные вершины с явными рёбрами восстановления.
+
+axis "auth" {
+    doc "Ось A: аутентификация (SPEC §2.4)"
+    initial "Unauthenticated"
+    state "Unauthenticated"
+    state "ValidatingStored"
+    state "CredentialsEntered"
+    state "AwaitingTelegram2FA"
+    state "AwaitingPasswordless"
+    state "AwaitingResetApproval"
+    state "Authed"
+    state "OfflineAuthed"
+    state "AuthFailed"
+    edge "Unauthenticated" "ValidatingStored" on="BootWithToken"
+    edge "Unauthenticated" "CredentialsEntered" on="SubmitCredentials"
+    edge "ValidatingStored" "Authed" on="StoredValid"
+    edge "ValidatingStored" "Unauthenticated" on="StoredInvalid"
+    edge "ValidatingStored" "OfflineAuthed" on="NetDown"
+    edge "CredentialsEntered" "Authed" on="LoginOk"
+    edge "CredentialsEntered" "AwaitingTelegram2FA" on="NeedTelegram2FA"
+    edge "CredentialsEntered" "AwaitingPasswordless" on="NeedPasswordless"
+    edge "CredentialsEntered" "AwaitingResetApproval" on="NeedResetApproval"
+    edge "CredentialsEntered" "AuthFailed" on="LoginBad"
+    edge "AwaitingTelegram2FA" "Authed" on="TelegramOk"
+    edge "AwaitingTelegram2FA" "AuthFailed" on="TelegramBad"
+    edge "AwaitingPasswordless" "Authed" on="PasswordlessOk"
+    edge "AwaitingPasswordless" "AuthFailed" on="PasswordlessBad"
+    edge "AwaitingResetApproval" "Authed" on="ResetOk"
+    edge "AwaitingResetApproval" "AuthFailed" on="ResetBad"
+    edge "AuthFailed" "CredentialsEntered" on="Retry"
+    edge "AuthFailed" "OfflineAuthed" on="EnterOffline"
+    // Logout и смена сервера — из любой залогиненной точки назад в начало.
+    edge "Authed" "Unauthenticated" on="Logout"
+    edge "OfflineAuthed" "Unauthenticated" on="Logout"
+}
+
+axis "sync" {
+    doc "Ось B: синхронизация сборки (SPEC §2.4, бюджет пика ≤ 64 МБ — §2.22)"
+    initial "NoManifest"
+    state "NoManifest"
+    state "FetchingManifest"
+    state "Diffing"
+    state "PlanReady"
+    state "Downloading"
+    state "Verifying"
+    state "Applying"
+    // Терминальная: после Synced ось B молчит до внешней смены сборки (M3+).
+    state "Synced" terminal=#true
+    state "SyncFailed"
+    edge "NoManifest" "FetchingManifest" on="Begin"
+    edge "FetchingManifest" "Diffing" on="ManifestFetched"
+    edge "FetchingManifest" "SyncFailed" on="FetchFailed"
+    edge "Diffing" "PlanReady" on="Diffed"
+    edge "Diffing" "Synced" on="NothingToDo"
+    edge "Diffing" "SyncFailed" on="DiffFailed"
+    edge "PlanReady" "Downloading" on="AcceptPlan"
+    edge "PlanReady" "NoManifest" on="RejectPlan"
+    edge "Downloading" "Verifying" on="DownloadsDone"
+    edge "Downloading" "SyncFailed" on="DownloadFailed"
+    edge "Verifying" "Applying" on="Verified"
+    edge "Verifying" "SyncFailed" on="VerifyFailed"
+    edge "Applying" "Synced" on="Applied"
+    edge "Applying" "SyncFailed" on="ApplyFailed"
+    // Восстановление после сбоя — полный цикл заново (манифест мог уехать).
+    edge "SyncFailed" "FetchingManifest" on="Retry"
+}
+
+axis "game" {
+    doc "Ось C: жизненный цикл игры (SPEC §2.4, §2.7)"
+    initial "Idle"
+    state "Idle"
+    state "BuildingPlan"
+    state "Spawning"
+    state "Awaiting"
+    state "Exited"
+    state "Crashed"
+    state "LaunchFailed"
+    edge "Idle" "BuildingPlan" on="LaunchRequested"
+    edge "BuildingPlan" "Spawning" on="PlanBuilt"
+    edge "BuildingPlan" "LaunchFailed" on="PlanFailed"
+    edge "Spawning" "Awaiting" on="Spawned"
+    edge "Spawning" "LaunchFailed" on="SpawnFailed"
+    // Ребро восстановления (ревью №4в): рестарт UI при живой игре — машина
+    // подхватывает её по журналу + watcher-конверту (SPEC §2.6).
+    edge "Idle" "Awaiting" on="Reattach"
+    edge "Awaiting" "Exited" on="GameExited"
+    edge "Awaiting" "Crashed" on="GameCrashed"
+    edge "Exited" "Idle" on="Acknowledge"
+    edge "Crashed" "Idle" on="Acknowledge"
+    edge "LaunchFailed" "Idle" on="Acknowledge"
+}
+
+axis "update" {
+    doc "Ось Update — отдельная машина (SPEC §2.4); пересечение с остальными \
+         только в точке Staged→Restarting (механика — M6)"
+    initial "Unchecked"
+    state "Unchecked"
+    state "Checking"
+    state "UpToDate"
+    state "Fetching"
+    state "Verifying"
+    // Терминальная: выход из Staged — Restarting, отдельный updater-процесс
+    // (SPEC §2.21), внутри оси рёбер нет.
+    state "Staged" terminal=#true
+    state "UpdateFailed"
+    edge "Unchecked" "Checking" on="Check"
+    edge "Checking" "UpToDate" on="NoUpdate"
+    edge "Checking" "Fetching" on="UpdateFound"
+    edge "Checking" "UpdateFailed" on="CheckFailed"
+    edge "UpToDate" "Checking" on="Recheck"
+    edge "Fetching" "Verifying" on="Fetched"
+    edge "Fetching" "UpdateFailed" on="FetchFailed"
+    edge "Verifying" "Staged" on="Verified"
+    edge "Verifying" "UpdateFailed" on="VerifyFailed"
+    edge "UpdateFailed" "Checking" on="Retry"
+}

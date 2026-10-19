@@ -1,0 +1,185 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1258' height='664' viewBox='0 0 1258 664'>
+<defs><marker id='arrow' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M 0 0 L 10 5 L 0 10 z' fill='#555'/></marker></defs>
+<rect width='1258' height='664' fill='#fafafa'/>
+<path d='M 179 84 L 179 114' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='185' y='102' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>BootWithToken</text>
+<path d='M 84 67 C 68 67 68 195 84 195' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='64' y='134' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>SubmitCredentials</text>
+<path d='M 274 131 C 308 131 308 451 274 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='312' y='294' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>StoredValid</text>
+<path d='M 179 114 L 179 84' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='185' y='102' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>StoredInvalid</text>
+<path d='M 274 131 C 326 131 326 515 274 515' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='330' y='326' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>NetDown</text>
+<path d='M 84 195 C 32 195 32 451 84 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='28' y='326' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>LoginOk</text>
+<path d='M 179 212 L 179 242' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='185' y='230' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>NeedTelegram2FA</text>
+<path d='M 84 195 C 68 195 68 323 84 323' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='64' y='262' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>NeedPasswordless</text>
+<path d='M 274 195 C 308 195 308 387 274 387' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='312' y='294' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>NeedResetApproval</text>
+<path d='M 84 195 C 50 195 50 579 84 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='46' y='390' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>LoginBad</text>
+<path d='M 274 259 C 326 259 326 451 274 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='330' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>TelegramOk</text>
+<path d='M 84 259 C 32 259 32 579 84 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='28' y='422' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>TelegramBad</text>
+<path d='M 274 323 C 290 323 290 451 274 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='294' y='390' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>PasswordlessOk</text>
+<path d='M 84 323 C 68 323 68 579 84 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='64' y='454' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>PasswordlessBad</text>
+<path d='M 179 404 L 179 434' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='185' y='422' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>ResetOk</text>
+<path d='M 84 387 C 50 387 50 579 84 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='46' y='486' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>ResetBad</text>
+<path d='M 274 579 C 326 579 326 195 274 195' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='330' y='390' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Retry</text>
+<path d='M 179 562 L 179 532' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='185' y='550' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>EnterOffline</text>
+<path d='M 274 451 C 290 451 290 67 274 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='294' y='262' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Logout</text>
+<path d='M 84 515 C 68 515 68 67 84 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='64' y='294' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>Logout</text>
+<path d='M 479 84 L 479 114' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='102' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Begin</text>
+<path d='M 479 148 L 479 178' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='166' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>ManifestFetched</text>
+<path d='M 574 131 C 608 131 608 579 574 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='612' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>FetchFailed</text>
+<path d='M 479 212 L 479 242' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='230' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Diffed</text>
+<path d='M 574 195 C 626 195 626 515 574 515' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='630' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>NothingToDo</text>
+<path d='M 384 195 C 332 195 332 579 384 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='328' y='390' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>DiffFailed</text>
+<path d='M 479 276 L 479 306' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='294' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>AcceptPlan</text>
+<path d='M 384 259 C 368 259 368 67 384 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='364' y='166' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>RejectPlan</text>
+<path d='M 479 340 L 479 370' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>DownloadsDone</text>
+<path d='M 384 323 C 350 323 350 579 384 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='346' y='454' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>DownloadFailed</text>
+<path d='M 479 404 L 479 434' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='422' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Verified</text>
+<path d='M 384 387 C 332 387 332 579 384 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='328' y='486' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>VerifyFailed</text>
+<path d='M 479 468 L 479 498' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='485' y='486' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Applied</text>
+<path d='M 384 451 C 368 451 368 579 384 579' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='364' y='518' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>ApplyFailed</text>
+<path d='M 574 579 C 608 579 608 131 574 131' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='612' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Retry</text>
+<path d='M 779 84 L 779 114' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='785' y='102' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>LaunchRequested</text>
+<path d='M 779 148 L 779 178' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='785' y='166' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>PlanBuilt</text>
+<path d='M 874 131 C 908 131 908 451 874 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='912' y='294' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>PlanFailed</text>
+<path d='M 779 212 L 779 242' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='785' y='230' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Spawned</text>
+<path d='M 874 195 C 926 195 926 451 874 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='930' y='326' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>SpawnFailed</text>
+<path d='M 684 67 C 632 67 632 259 684 259' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='628' y='166' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>Reattach</text>
+<path d='M 779 276 L 779 306' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='785' y='294' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>GameExited</text>
+<path d='M 684 259 C 668 259 668 387 684 387' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='664' y='326' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>GameCrashed</text>
+<path d='M 874 323 C 908 323 908 67 874 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='912' y='198' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Acknowledge</text>
+<path d='M 684 387 C 650 387 650 67 684 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='646' y='230' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>Acknowledge</text>
+<path d='M 874 451 C 926 451 926 67 874 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='930' y='262' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Acknowledge</text>
+<path d='M 1079 84 L 1079 114' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1085' y='102' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Check</text>
+<path d='M 1079 148 L 1079 178' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1085' y='166' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>NoUpdate</text>
+<path d='M 1174 131 C 1208 131 1208 259 1174 259' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1212' y='198' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>UpdateFound</text>
+<path d='M 984 131 C 950 131 950 451 984 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='946' y='294' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>CheckFailed</text>
+<path d='M 1079 178 L 1079 148' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1085' y='166' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Recheck</text>
+<path d='M 1079 276 L 1079 306' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1085' y='294' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Fetched</text>
+<path d='M 1174 259 C 1190 259 1190 451 1174 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1194' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>FetchFailed</text>
+<path d='M 1079 340 L 1079 370' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1085' y='358' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Verified</text>
+<path d='M 1174 323 C 1208 323 1208 451 1174 451' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='1212' y='390' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>VerifyFailed</text>
+<path d='M 984 451 C 950 451 950 131 984 131' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='946' y='294' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>Retry</text>
+<text x='179' y='30' text-anchor='middle' font-family='monospace' font-size='13' fill='#1e40af' font-weight='bold'>auth</text>
+<rect x='84' y='50' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='72' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Unauthenticated ●</text>
+<rect x='84' y='114' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='136' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>ValidatingStored</text>
+<rect x='84' y='178' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='200' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>CredentialsEntered</text>
+<rect x='84' y='242' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='264' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>AwaitingTelegram2FA</text>
+<rect x='84' y='306' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='328' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>AwaitingPasswordless</text>
+<rect x='84' y='370' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='392' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>AwaitingResetApproval</text>
+<rect x='84' y='434' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='456' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Authed</text>
+<rect x='84' y='498' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='520' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>OfflineAuthed</text>
+<rect x='84' y='562' width='190' height='34' rx='7' fill='#dbeafe' stroke='#1e40af' stroke-width='1.5'/>
+<text x='179' y='584' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>AuthFailed</text>
+<text x='479' y='30' text-anchor='middle' font-family='monospace' font-size='13' fill='#166534' font-weight='bold'>sync</text>
+<rect x='384' y='50' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='72' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>NoManifest ●</text>
+<rect x='384' y='114' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='136' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>FetchingManifest</text>
+<rect x='384' y='178' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='200' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Diffing</text>
+<rect x='384' y='242' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='264' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>PlanReady</text>
+<rect x='384' y='306' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='328' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Downloading</text>
+<rect x='384' y='370' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='392' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Verifying</text>
+<rect x='384' y='434' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='456' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Applying</text>
+<rect x='384' y='498' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5' stroke-dasharray='5 3'/>
+<text x='479' y='520' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Synced ◼</text>
+<rect x='384' y='562' width='190' height='34' rx='7' fill='#dcfce7' stroke='#166534' stroke-width='1.5'/>
+<text x='479' y='584' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>SyncFailed</text>
+<text x='779' y='30' text-anchor='middle' font-family='monospace' font-size='13' fill='#92400e' font-weight='bold'>game</text>
+<rect x='684' y='50' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='72' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Idle ●</text>
+<rect x='684' y='114' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='136' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>BuildingPlan</text>
+<rect x='684' y='178' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='200' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Spawning</text>
+<rect x='684' y='242' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='264' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Awaiting</text>
+<rect x='684' y='306' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='328' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Exited</text>
+<rect x='684' y='370' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='392' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Crashed</text>
+<rect x='684' y='434' width='190' height='34' rx='7' fill='#fef3c7' stroke='#92400e' stroke-width='1.5'/>
+<text x='779' y='456' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>LaunchFailed</text>
+<text x='1079' y='30' text-anchor='middle' font-family='monospace' font-size='13' fill='#9d174d' font-weight='bold'>update</text>
+<rect x='984' y='50' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5'/>
+<text x='1079' y='72' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Unchecked ●</text>
+<rect x='984' y='114' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5'/>
+<text x='1079' y='136' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Checking</text>
+<rect x='984' y='178' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5'/>
+<text x='1079' y='200' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>UpToDate</text>
+<rect x='984' y='242' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5'/>
+<text x='1079' y='264' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Fetching</text>
+<rect x='984' y='306' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5'/>
+<text x='1079' y='328' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Verifying</text>
+<rect x='984' y='370' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5' stroke-dasharray='5 3'/>
+<text x='1079' y='392' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>Staged ◼</text>
+<rect x='984' y='434' width='190' height='34' rx='7' fill='#fce7f3' stroke='#9d174d' stroke-width='1.5'/>
+<text x='1079' y='456' text-anchor='middle' font-family='monospace' font-size='13' fill='#111'>UpdateFailed</text>
+<text x='24' y='654' font-family='monospace' font-size='10' fill='#666'>● initial · ◼ terminal (выход — смена оси снаружи)</text>
+</svg>

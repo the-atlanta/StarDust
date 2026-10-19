@@ -1,0 +1,35 @@
+# StarDust launcher workspace (этап M0 — каркас машины).
+# Раскладка крейтов: docs/repos.md §1.
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/stardust-graph",
+    "crates/stardust-machine",
+    "crates/stardust-actors",
+    "crates/stardust-core",
+    "crates/stardust-ui",
+    "crates/stardust-watcher",
+    "crates/stardustctl",
+    "launcher",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/the-fera/StarDust"
+
+# Ключевое по SPEC §2.3: tokio current_thread (+0.7 МБ к RSS пустого
+# процесса, R0). Всё остальное в M0 держим на нуле зависимостей — см.
+# docs/repos.md («лень = ноль зависимостей»).
+
+[profile.dev]
+# Итерация быстрее; на RSS не влияет.
+debug = 1
+
+[profile.release]
+# UI/акторы — unwind (крах актора не роняет лаунчер, SPEC §2.3 / ревью №6).
+# panic=abort — только у микро-бинарей (watcher/updater/helper), см. их манифесты.
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,104 @@
+digraph stardust_machine {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  subgraph cluster_auth {
+    label="auth";
+    "auth::Unauthenticated" [label="Unauthenticated"];
+    "auth::ValidatingStored" [label="ValidatingStored"];
+    "auth::CredentialsEntered" [label="CredentialsEntered"];
+    "auth::AwaitingTelegram2FA" [label="AwaitingTelegram2FA"];
+    "auth::AwaitingPasswordless" [label="AwaitingPasswordless"];
+    "auth::AwaitingResetApproval" [label="AwaitingResetApproval"];
+    "auth::Authed" [label="Authed"];
+    "auth::OfflineAuthed" [label="OfflineAuthed"];
+    "auth::AuthFailed" [label="AuthFailed"];
+    "auth::Unauthenticated" -> "auth::ValidatingStored" [label="BootWithToken"];
+    "auth::Unauthenticated" -> "auth::CredentialsEntered" [label="SubmitCredentials"];
+    "auth::ValidatingStored" -> "auth::Authed" [label="StoredValid"];
+    "auth::ValidatingStored" -> "auth::Unauthenticated" [label="StoredInvalid"];
+    "auth::ValidatingStored" -> "auth::OfflineAuthed" [label="NetDown"];
+    "auth::CredentialsEntered" -> "auth::Authed" [label="LoginOk"];
+    "auth::CredentialsEntered" -> "auth::AwaitingTelegram2FA" [label="NeedTelegram2FA"];
+    "auth::CredentialsEntered" -> "auth::AwaitingPasswordless" [label="NeedPasswordless"];
+    "auth::CredentialsEntered" -> "auth::AwaitingResetApproval" [label="NeedResetApproval"];
+    "auth::CredentialsEntered" -> "auth::AuthFailed" [label="LoginBad"];
+    "auth::AwaitingTelegram2FA" -> "auth::Authed" [label="TelegramOk"];
+    "auth::AwaitingTelegram2FA" -> "auth::AuthFailed" [label="TelegramBad"];
+    "auth::AwaitingPasswordless" -> "auth::Authed" [label="PasswordlessOk"];
+    "auth::AwaitingPasswordless" -> "auth::AuthFailed" [label="PasswordlessBad"];
+    "auth::AwaitingResetApproval" -> "auth::Authed" [label="ResetOk"];
+    "auth::AwaitingResetApproval" -> "auth::AuthFailed" [label="ResetBad"];
+    "auth::AuthFailed" -> "auth::CredentialsEntered" [label="Retry"];
+    "auth::AuthFailed" -> "auth::OfflineAuthed" [label="EnterOffline"];
+    "auth::Authed" -> "auth::Unauthenticated" [label="Logout"];
+    "auth::OfflineAuthed" -> "auth::Unauthenticated" [label="Logout"];
+  }
+  subgraph cluster_sync {
+    label="sync";
+    "sync::NoManifest" [label="NoManifest"];
+    "sync::FetchingManifest" [label="FetchingManifest"];
+    "sync::Diffing" [label="Diffing"];
+    "sync::PlanReady" [label="PlanReady"];
+    "sync::Downloading" [label="Downloading"];
+    "sync::Verifying" [label="Verifying"];
+    "sync::Applying" [label="Applying"];
+    "sync::Synced" [label="Synced", peripheries=2];
+    "sync::SyncFailed" [label="SyncFailed"];
+    "sync::NoManifest" -> "sync::FetchingManifest" [label="Begin"];
+    "sync::FetchingManifest" -> "sync::Diffing" [label="ManifestFetched"];
+    "sync::FetchingManifest" -> "sync::SyncFailed" [label="FetchFailed"];
+    "sync::Diffing" -> "sync::PlanReady" [label="Diffed"];
+    "sync::Diffing" -> "sync::Synced" [label="NothingToDo"];
+    "sync::Diffing" -> "sync::SyncFailed" [label="DiffFailed"];
+    "sync::PlanReady" -> "sync::Downloading" [label="AcceptPlan"];
+    "sync::PlanReady" -> "sync::NoManifest" [label="RejectPlan"];
+    "sync::Downloading" -> "sync::Verifying" [label="DownloadsDone"];
+    "sync::Downloading" -> "sync::SyncFailed" [label="DownloadFailed"];
+    "sync::Verifying" -> "sync::Applying" [label="Verified"];
+    "sync::Verifying" -> "sync::SyncFailed" [label="VerifyFailed"];
+    "sync::Applying" -> "sync::Synced" [label="Applied"];
+    "sync::Applying" -> "sync::SyncFailed" [label="ApplyFailed"];
+    "sync::SyncFailed" -> "sync::FetchingManifest" [label="Retry"];
+  }
+  subgraph cluster_game {
+    label="game";
+    "game::Idle" [label="Idle"];
+    "game::BuildingPlan" [label="BuildingPlan"];
+    "game::Spawning" [label="Spawning"];
+    "game::Awaiting" [label="Awaiting"];
+    "game::Exited" [label="Exited"];
+    "game::Crashed" [label="Crashed"];
+    "game::LaunchFailed" [label="LaunchFailed"];
+    "game::Idle" -> "game::BuildingPlan" [label="LaunchRequested"];
+    "game::BuildingPlan" -> "game::Spawning" [label="PlanBuilt"];
+    "game::BuildingPlan" -> "game::LaunchFailed" [label="PlanFailed"];
+    "game::Spawning" -> "game::Awaiting" [label="Spawned"];
+    "game::Spawning" -> "game::LaunchFailed" [label="SpawnFailed"];
+    "game::Idle" -> "game::Awaiting" [label="Reattach"];
+    "game::Awaiting" -> "game::Exited" [label="GameExited"];
+    "game::Awaiting" -> "game::Crashed" [label="GameCrashed"];
+    "game::Exited" -> "game::Idle" [label="Acknowledge"];
+    "game::Crashed" -> "game::Idle" [label="Acknowledge"];
+    "game::LaunchFailed" -> "game::Idle" [label="Acknowledge"];
+  }
+  subgraph cluster_update {
+    label="update";
+    "update::Unchecked" [label="Unchecked"];
+    "update::Checking" [label="Checking"];
+    "update::UpToDate" [label="UpToDate"];
+    "update::Fetching" [label="Fetching"];
+    "update::Verifying" [label="Verifying"];
+    "update::Staged" [label="Staged", peripheries=2];
+    "update::UpdateFailed" [label="UpdateFailed"];
+    "update::Unchecked" -> "update::Checking" [label="Check"];
+    "update::Checking" -> "update::UpToDate" [label="NoUpdate"];
+    "update::Checking" -> "update::Fetching" [label="UpdateFound"];
+    "update::Checking" -> "update::UpdateFailed" [label="CheckFailed"];
+    "update::UpToDate" -> "update::Checking" [label="Recheck"];
+    "update::Fetching" -> "update::Verifying" [label="Fetched"];
+    "update::Fetching" -> "update::UpdateFailed" [label="FetchFailed"];
+    "update::Verifying" -> "update::Staged" [label="Verified"];
+    "update::Verifying" -> "update::UpdateFailed" [label="VerifyFailed"];
+    "update::UpdateFailed" -> "update::Checking" [label="Retry"];
+  }
+}
