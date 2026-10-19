@@ -1,0 +1,26 @@
+[
+  {
+    "tag": "java-default",
+    "runs": 5,
+    "gc": true,
+    "cmd": ["java", "-jar", "/home/nika/stardust/spikes/001-rust-jvm-mod/java/spike-java.jar", "200", "/home/nika/.hermes/cache/scratch/spike001/bench/java-default"]
+  },
+  {
+    "tag": "java-256m",
+    "runs": 5,
+    "gc": true,
+    "cmd": ["java", "-Xmx256m", "-jar", "/home/nika/stardust/spikes/001-rust-jvm-mod/java/spike-java.jar", "200", "/home/nika/.hermes/cache/scratch/spike001/bench/java-256m"]
+  },
+  {
+    "tag": "rust-default",
+    "runs": 5,
+    "gc": true,
+    "cmd": ["java", "-jar", "/home/nika/stardust/spikes/001-rust-jvm-mod/rust/target/jvm-unknown-jvm/release/spike-rust.jar", "200", "/home/nika/.hermes/cache/scratch/spike001/bench/rust-default"]
+  },
+  {
+    "tag": "rust-256m",
+    "runs": 5,
+    "gc": true,
+    "cmd": ["java", "-Xmx256m", "-jar", "/home/nika/stardust/spikes/001-rust-jvm-mod/rust/target/jvm-unknown-jvm/release/spike-rust.jar", "200", "/home/nika/.hermes/cache/scratch/spike001/bench/rust-256m"]
+  }
+]

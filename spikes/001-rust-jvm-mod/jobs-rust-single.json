@@ -1,0 +1,14 @@
+[
+  {
+    "tag": "rust-default",
+    "runs": 1,
+    "gc": true,
+    "cmd": ["java", "-jar", "/home/nika/stardust/spikes/001-rust-jvm-mod/rust/target/jvm-unknown-jvm/release/spike-rust.jar", "200", "/home/nika/.hermes/cache/scratch/spike001/bench/rust-default"]
+  },
+  {
+    "tag": "rust-256m",
+    "runs": 1,
+    "gc": true,
+    "cmd": ["java", "-Xmx256m", "-jar", "/home/nika/stardust/spikes/001-rust-jvm-mod/rust/target/jvm-unknown-jvm/release/spike-rust.jar", "200", "/home/nika/.hermes/cache/scratch/spike001/bench/rust-256m"]
+  }
+]

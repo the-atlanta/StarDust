@@ -1,0 +1,3 @@
+# Build artifacts (воспроизводимы из исходников; rust-jar ~19 МБ)
+rust/target/
+java/build/
