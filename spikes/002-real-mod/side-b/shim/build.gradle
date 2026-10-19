@@ -1,0 +1,54 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.78'
+}
+
+version = '0.1.0'
+group = 'dev.stardust'
+
+base {
+    archivesName = 'stardust-rs'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+neoForge {
+    // Та же версия, что у стороны A (см. её gradle.properties / build.gradle).
+    version = '21.1.234'
+
+    mods {
+        stardust_rs {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+// Rust-ядро (rcj): cargo jvm package --lib --release --output libs/stardust-core.jar
+def rustCoreJar = layout.projectDirectory.file('libs/stardust-core.jar')
+
+dependencies {
+    implementation files(rustCoreJar)
+}
+
+// Вкладываем классы rcj-ядра внутрь мода (один jar в mods/).
+tasks.named('jar', Jar).configure {
+    from({ zipTree(rustCoreJar) }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def replacements = [version: project.version]
+    inputs.properties(replacements)
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand(replacements)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+}

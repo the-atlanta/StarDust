@@ -1,0 +1,8 @@
+[package]
+name = "mixin_test"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+jvm = { package = "rcj", path = "/home/nika/.hermes/cache/scratch/rustc_codegen_jvm/jvm" }

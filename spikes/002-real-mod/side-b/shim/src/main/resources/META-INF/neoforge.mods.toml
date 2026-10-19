@@ -1,0 +1,9 @@
+mod-loader="javafml"
+loaderVersion="[2,)"
+license="MIT"
+
+[[mods]]
+modId="stardust_rs"
+version="${version}"
+displayName="Stardust RS (rcj spike 002)"
+description='''Server-side StarDust subset with a Rust core compiled to JVM bytecode (rustc_codegen_jvm).'''
