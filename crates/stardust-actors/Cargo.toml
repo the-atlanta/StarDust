@@ -1,6 +1,15 @@
 [package]
 name = "stardust-actors"
+description = "Каркас акторов StarDust поверх tokio current_thread: mailbox, supervisor"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[dependencies]
+# tokio current_thread (SPEC §2.3, решение по R0: +0.7 МБ RSS, 1 поток).
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+futures-lite = "2" # только catch_unwind — panics актора не роняют процесс
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
