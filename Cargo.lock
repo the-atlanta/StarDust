@@ -172,6 +172,10 @@ dependencies = [
 [[package]]
 name = "stardust-machine"
 version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "stardust-ui"
