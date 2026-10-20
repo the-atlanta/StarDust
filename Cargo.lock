@@ -194,6 +194,15 @@ dependencies = [
 [[package]]
 name = "stardust"
 version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "stardust-actors",
+ "stardust-core",
+ "stardust-graph",
+ "stardust-machine",
+ "stardust-ui",
+]
 
 [[package]]
 name = "stardust-actors"
@@ -235,6 +244,9 @@ version = "0.0.0"
 [[package]]
 name = "stardustctl"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "syn"

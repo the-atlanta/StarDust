@@ -30,6 +30,16 @@ debug = 1
 
 [profile.release]
 # UI/акторы — unwind (крах актора не роняет лаунчер, SPEC §2.3 / ревью №6).
-# panic=abort — только у микро-бинарей (watcher/updater/helper), см. их манифесты.
+# panic=abort — только у микро-бинарей (watcher/updater/helper): отдельный
+# профиль, потому что cargo игнорирует [profile] не в корне workspace.
 lto = "thin"
 codegen-units = 1
+
+# Watcher/updater — микро-бинарии: abort (SPEC §2.20, бинарь ~47 КБ, R1).
+# Сборка: cargo build -p stardust-watcher --profile watcher --target x86_64-unknown-linux-musl
+[profile.watcher]
+inherits = "release"
+panic = "abort"
+lto = "fat"
+codegen-units = 1
+strip = true

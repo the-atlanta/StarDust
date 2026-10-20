@@ -1,6 +1,19 @@
 [package]
 name = "stardust"
+description = "StarDust launcher (M0: каркас машины, журнал, телеметрия, IPC)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[dependencies]
+stardust-machine = { path = "../crates/stardust-machine" }
+stardust-actors = { path = "../crates/stardust-actors" }
+stardust-core = { path = "../crates/stardust-core" }
+stardust-ui = { path = "../crates/stardust-ui" }
+stardust-graph = { path = "../crates/stardust-graph" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+stardust-graph = { path = "../crates/stardust-graph" }

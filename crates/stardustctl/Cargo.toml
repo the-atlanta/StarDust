@@ -1,6 +1,10 @@
 [package]
 name = "stardustctl"
+description = "IPC CLI к лаунчеру StarDust: status/screenshot/kill-game (SPEC §2.13)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

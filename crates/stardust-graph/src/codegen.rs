@@ -19,7 +19,19 @@ use std::fmt::Write as _;
 use crate::model::{Axis, MachineSpec};
 
 /// Сгенерировать Rust-скелет машины целиком.
+///
+/// `serde_path` — путь к крейту serde в сгенерированном `use` (консьюмер
+/// может переэкспортировать serde под своим именем; лаунчер — как `serde`).
+pub fn generate_rust_with_serde_path(spec: &MachineSpec, serde_path: &str) -> String {
+    generate_rust_inner(spec, serde_path)
+}
+
+/// Сгенерировать скелет с путём serde по умолчанию (`serde`).
 pub fn generate_rust(spec: &MachineSpec) -> String {
+    generate_rust_inner(spec, "serde")
+}
+
+fn generate_rust_inner(spec: &MachineSpec, serde_path: &str) -> String {
     let mut out = String::new();
     // Обычные комментарии вместо //! и никаких inner-attributes: файл
     // включается как `#[allow(dead_code)] mod generated;` (лаунчер) или
@@ -34,29 +46,35 @@ pub fn generate_rust(spec: &MachineSpec) -> String {
          // Переходы (event -> доказательства-newtype -> состояние + журнал)\n\
          // добавляются поэтапно в stardust-core (M2+).\n\n\
          use std::fmt;\n\
-         use std::marker::PhantomData;\n\n\
-         use serde::{Deserialize, Serialize};\n\n",
+         use std::marker::PhantomData;\n\n",
     );
+    if !serde_path.is_empty() {
+        let _ = writeln!(out, "use {serde_path}::{{Deserialize, Serialize}};\n");
+    }
 
-    gen_coord_kind(spec, &mut out);
+    gen_coord_kind(spec, serde_path, &mut out);
     for axis in &spec.axes {
-        gen_axis(axis, &mut out);
+        gen_axis(axis, serde_path, &mut out);
     }
     gen_machine(spec, &mut out);
-    gen_flat_coord(spec, &mut out);
-    gen_snapshot(spec, &mut out);
+    gen_flat_coord(spec, serde_path, &mut out);
+    gen_snapshot(spec, serde_path, &mut out);
     gen_hydrated(spec, &mut out);
     out
 }
 
-fn gen_coord_kind(spec: &MachineSpec, out: &mut String) {
-    let _ = writeln!(
-        out,
-        "/// Ось машины — для журнала/телеметрии/IPC.\n\
-         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n\
-         #[serde(rename_all = \"lowercase\")]\n\
-         pub enum CoordKind {{"
-    );
+fn gen_coord_kind(spec: &MachineSpec, serde_path: &str, out: &mut String) {
+    let _ = writeln!(out, "/// Ось машины — для журнала/телеметрии/IPC.");
+    if serde_path.is_empty() {
+        let _ = writeln!(out, "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]");
+    } else {
+        let _ = writeln!(
+            out,
+            "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n\
+             #[serde(rename_all = \"lowercase\", crate = \"{serde_path}\")]"
+        );
+    }
+    let _ = writeln!(out, "pub enum CoordKind {{");
     for axis in &spec.axes {
         let _ = writeln!(out, "    {},", axis.camel());
     }
@@ -88,13 +106,19 @@ fn events_in_order(axis: &Axis) -> Vec<&str> {
     events
 }
 
-fn gen_axis(axis: &Axis, out: &mut String) {
+fn gen_axis(axis: &Axis, serde_path: &str, out: &mut String) {
     let doc = axis.doc.as_deref().unwrap_or("");
     let _ = writeln!(out, "/// {doc}\npub mod {} {{", axis.id);
     out.push_str("    use super::*;\n\n");
 
     // Плоский enum координат оси.
-    out.push_str("    /// Плоский runtime-enum координаты оси (журнал, телеметрия, IPC).\n    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n    pub enum Coord {\n");
+    out.push_str("    /// Плоский runtime-enum координаты оси (журнал, телеметрия, IPC).\n");
+    if serde_path.is_empty() {
+        out.push_str("    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n");
+    } else {
+        let _ = writeln!(out, "    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n    #[serde(crate = \"{serde_path}\")]");
+    }
+    out.push_str("    pub enum Coord {\n");
     for s in &axis.states {
         let _ = writeln!(out, "        {},", s.name);
     }
@@ -144,7 +168,7 @@ fn gen_axis(axis: &Axis, out: &mut String) {
          \x20   }\n\n\
          \x20   impl fmt::Display for EventError {\n\
          \x20       fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {\n\
-         \x20           write!(f, \"нет рёбра {} -[{}]->\", self.coord, self.event.as_str())\n\
+         \x20           write!(f, \"нет рёбра {} -[{}]-> ...\", self.coord, self.event.as_str())\n\
          \x20       }\n\
          \x20   }\n\n\
          \x20   impl std::error::Error for EventError {}\n\n",
@@ -296,28 +320,39 @@ fn gen_machine(spec: &MachineSpec, out: &mut String) {
     out.push_str("        Machine { _marker: PhantomData, _sealed: sealed_data::MachineData }\n    }\n}\n\n");
 }
 
-fn gen_flat_coord(spec: &MachineSpec, out: &mut String) {
+fn gen_flat_coord(spec: &MachineSpec, serde_path: &str, out: &mut String) {
     let variant = |axis: &Axis, state: &str| format!("{}{}", axis.camel(), state);
 
     out.push_str(
         "/// Плоский runtime-enum всех координат: журнал (SPEC §2.6), телеметрия, IPC.\n\
          ///\n\
          /// Дискриминанты стабильны (явные); дисциплина append-only: удалять и\n\
-         /// переиспользовать дискриминанты запрещено, только добавлять в конец.\n\
-         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n\
-         pub enum MachineCoord {\n",
+         /// переиспользовать дискриминанты запрещено, только добавлять в конец.\n",
     );
+    if serde_path.is_empty() {
+        out.push_str("#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n");
+    } else {
+        let _ = writeln!(
+            out,
+            "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]\n#[serde(crate = \"{serde_path}\")]"
+        );
+    }
+    out.push_str("pub enum MachineCoord {\n");
     let mut disc = 0u32;
     for axis in &spec.axes {
         for s in &axis.states {
-            let _ = writeln!(
-                out,
-                "    #[serde(rename = \"{axis}/{state}\")]\n    {variant} = {disc},",
-                axis = axis.id,
-                state = s.name,
-                variant = variant(axis, &s.name),
-                disc = disc
-            );
+            if serde_path.is_empty() {
+                let _ = writeln!(out, "    {variant} = {disc},", variant = variant(axis, &s.name), disc = disc);
+            } else {
+                let _ = writeln!(
+                    out,
+                    "    #[serde(rename = \"{axis}/{state}\")]\n    {variant} = {disc},",
+                    axis = axis.id,
+                    state = s.name,
+                    variant = variant(axis, &s.name),
+                    disc = disc
+                );
+            }
             disc += 1;
         }
     }
@@ -380,13 +415,20 @@ fn gen_flat_coord(spec: &MachineSpec, out: &mut String) {
     }
 }
 
-fn gen_snapshot(spec: &MachineSpec, out: &mut String) {
+fn gen_snapshot(spec: &MachineSpec, serde_path: &str, out: &mut String) {
     out.push_str(
         "/// Полная координата машины: по одной на ось. То, что replay журнала\n\
-         /// восстанавливает при старте (SPEC §2.6) и что печатает `stardustctl status`.\n\
-         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]\n\
-         pub struct MachineSnapshot {\n",
+         /// восстанавливает при старте (SPEC §2.6) и что печатает `stardustctl status`.\n",
     );
+    if serde_path.is_empty() {
+        out.push_str("#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n");
+    } else {
+        let _ = writeln!(
+            out,
+            "#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(crate = \"{serde_path}\")]"
+        );
+    }
+    out.push_str("pub struct MachineSnapshot {\n");
     for axis in &spec.axes {
         let _ = writeln!(out, "    pub {}: {}::Coord,", axis.id, axis.id);
     }

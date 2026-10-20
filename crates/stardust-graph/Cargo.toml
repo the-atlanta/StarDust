@@ -9,4 +9,6 @@ repository.workspace = true
 [dependencies]
 kdl = "6"
 serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }

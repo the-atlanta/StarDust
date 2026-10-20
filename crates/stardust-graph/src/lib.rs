@@ -20,6 +20,14 @@ pub use parse::parse_machine;
 /// Канонический путь спеки относительно корня репо.
 pub const SPEC_PATH: &str = "docs/machine/machine.kdl";
 
+/// Оси машины: (id, initial) в порядке machine.kdl, вычислено из спеки —
+/// единственный источник истины; лаунчер берёт это для рантайм-машины.
+pub fn axes_table() -> Vec<(String, String)> {
+    // Спека вкомпилирована и проверена тестами: парсинг здесь не падает.
+    let spec = canonical_spec().expect("каноническая спека парсится");
+    spec.axes.iter().map(|a| (a.id.clone(), a.initial.clone())).collect()
+}
+
 /// Каноническая спека машины (вкомпилирована: рассинхрон невозможен).
 pub const MACHINE_KDL: &str = include_str!("../../../docs/machine/machine.kdl");
 

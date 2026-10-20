@@ -1,6 +1,12 @@
 [package]
 name = "stardust-watcher"
+description = "Микро-бинарь --await: spawn игры -> waitpid -> exec(лаунчер). musl static, ≤1.5 МБ RSS (SPEC §2.7)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[dependencies]
+# Ноль зависимостей: только std. Никакого tokio/UI/HTTP (SPEC §2.7).
+# panic=abort и strip — в профиле `watcher` корневого Cargo.toml
+# (cargo игнорирует [profile] не в корне workspace).

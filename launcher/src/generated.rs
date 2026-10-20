@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// Ось машины — для журнала/телеметрии/IPC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "lowercase", crate = "serde")]
 pub enum CoordKind {
     Auth,
     Sync,
@@ -49,6 +49,7 @@ pub mod auth {
 
     /// Плоский runtime-enum координаты оси (журнал, телеметрия, IPC).
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    #[serde(crate = "serde")]
     pub enum Coord {
         Unauthenticated,
         ValidatingStored,
@@ -169,7 +170,7 @@ pub mod auth {
 
     impl fmt::Display for EventError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "нет рёбра {} -[{}]->", self.coord, self.event.as_str())
+            write!(f, "нет рёбра {} -[{}]-> ...", self.coord, self.event.as_str())
         }
     }
 
@@ -254,6 +255,7 @@ pub mod sync {
 
     /// Плоский runtime-enum координаты оси (журнал, телеметрия, IPC).
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    #[serde(crate = "serde")]
     pub enum Coord {
         NoManifest,
         FetchingManifest,
@@ -367,7 +369,7 @@ pub mod sync {
 
     impl fmt::Display for EventError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "нет рёбра {} -[{}]->", self.coord, self.event.as_str())
+            write!(f, "нет рёбра {} -[{}]-> ...", self.coord, self.event.as_str())
         }
     }
 
@@ -452,6 +454,7 @@ pub mod game {
 
     /// Плоский runtime-enum координаты оси (журнал, телеметрия, IPC).
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    #[serde(crate = "serde")]
     pub enum Coord {
         Idle,
         BuildingPlan,
@@ -546,7 +549,7 @@ pub mod game {
 
     impl fmt::Display for EventError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "нет рёбра {} -[{}]->", self.coord, self.event.as_str())
+            write!(f, "нет рёбра {} -[{}]-> ...", self.coord, self.event.as_str())
         }
     }
 
@@ -619,6 +622,7 @@ pub mod update {
 
     /// Плоский runtime-enum координаты оси (журнал, телеметрия, IPC).
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    #[serde(crate = "serde")]
     pub enum Coord {
         Unchecked,
         Checking,
@@ -716,7 +720,7 @@ pub mod update {
 
     impl fmt::Display for EventError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "нет рёбра {} -[{}]->", self.coord, self.event.as_str())
+            write!(f, "нет рёбра {} -[{}]-> ...", self.coord, self.event.as_str())
         }
     }
 
@@ -860,6 +864,7 @@ impl<U: update::State> Machine<auth::states::Authed, sync::states::Synced, game:
 /// Дискриминанты стабильны (явные); дисциплина append-only: удалять и
 /// переиспользовать дискриминанты запрещено, только добавлять в конец.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum MachineCoord {
     #[serde(rename = "auth/Unauthenticated")]
     AuthUnauthenticated = 0,
@@ -1112,6 +1117,7 @@ impl From<update::Coord> for MachineCoord {
 /// Полная координата машины: по одной на ось. То, что replay журнала
 /// восстанавливает при старте (SPEC §2.6) и что печатает `stardustctl status`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct MachineSnapshot {
     pub auth: auth::Coord,
     pub sync: sync::Coord,

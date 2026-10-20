@@ -4,26 +4,29 @@
 //! сгенерированного кода), чтобы рантайм не зависел от stardust-graph
 //! (он build-time, SPEC §2.5): машине нужен лишь мост строка <-> координата.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::clock::{Clock, Entropy};
 use crate::journal::{Journal, JournalError, Replay};
 
-/// Ось рантайма: имя, initial, текущая координата, парсер имён.
+/// Ось рантайма: имя, initial, текущая координата.
 pub struct AxisState {
     /// Имя оси как в KDL (`auth`).
-    pub id: &'static str,
+    pub id: String,
     /// Имя initial-координаты (холодный старт).
-    pub initial: &'static str,
+    pub initial: String,
     /// Текущая координата (имя состояния).
     pub coord: String,
 }
 
 impl AxisState {
-    pub fn new(id: &'static str, initial: &'static str) -> Self {
-        AxisState { id, initial, coord: initial.to_string() }
+    pub fn new(id: &str, initial: &str) -> Self {
+        AxisState {
+            id: id.to_string(),
+            initial: initial.to_string(),
+            coord: initial.to_string(),
+        }
     }
 }
 
@@ -61,7 +64,8 @@ impl From<JournalError> for MachineError {
 pub struct Machine {
     dir: PathBuf,
     pub journal: Journal,
-    axes: BTreeMap<&'static str, AxisState>,
+    /// Оси в порядке объявления (стабильный вывод status/telemetry).
+    axes: Vec<AxisState>,
     pub clock: Arc<dyn Clock>,
     pub entropy: Arc<dyn Entropy>,
 }
@@ -77,30 +81,30 @@ impl Machine {
     /// `axis_ids` — пары (id, initial) по всем осям, в порядке объявления.
     pub fn boot(
         dir: &Path,
-        axis_ids: &[(&'static str, &'static str)],
+        axis_ids: &[(String, String)],
         clock: Arc<dyn Clock>,
         entropy: Arc<dyn Entropy>,
     ) -> Result<(Machine, Boot), MachineError> {
         let (journal, replay) = Journal::open(dir)?;
-        let mut axes = BTreeMap::new();
+        let mut axes = Vec::with_capacity(axis_ids.len());
         for (id, initial) in axis_ids {
             let mut state = AxisState::new(id, initial);
             if let Some(coord) = replay.coord_of(id) {
                 state.coord = coord.to_string();
             }
-            axes.insert(*id, state);
+            axes.push(state);
         }
         Ok((Machine { dir: dir.to_path_buf(), journal, axes, clock, entropy }, Boot { replay }))
     }
 
     /// Текущая координата оси.
     pub fn coord(&self, axis: &str) -> Option<&str> {
-        self.axes.get(axis).map(|a| a.coord.as_str())
+        self.axes.iter().find(|a| a.id == axis).map(|a| a.coord.as_str())
     }
 
-    /// Снимок всех осей (для IPC `status`).
+    /// Снимок всех осей в порядке объявления (для IPC `status`).
     pub fn snapshot(&self) -> Vec<(String, String)> {
-        self.axes.values().map(|a| (a.id.to_string(), a.coord.clone())).collect()
+        self.axes.iter().map(|a| (a.id.clone(), a.coord.clone())).collect()
     }
 
     /// Совершить переход: intent (fsync) -> вернуть IntentToken для эффекта
@@ -142,7 +146,8 @@ impl Transition<'_> {
         let axis = self
             .machine
             .axes
-            .get_mut(self.axis.as_str())
+            .iter_mut()
+            .find(|a| a.id == self.axis)
             // axis валидирован в begin_transition: begin не создаёт
             // Transition для несуществующей оси.
             .expect("ось существует: Transition создаётся только из begin_transition");
@@ -157,12 +162,12 @@ mod tests {
     use crate::clock::test_seams::{TestClock, TestEntropy};
     use std::sync::Arc;
 
-    fn axes() -> Vec<(&'static str, &'static str)> {
+    fn axes() -> Vec<(String, String)> {
         vec![
-            ("auth", "Unauthenticated"),
-            ("sync", "NoManifest"),
-            ("game", "Idle"),
-            ("update", "Unchecked"),
+            ("auth".to_string(), "Unauthenticated".to_string()),
+            ("sync".to_string(), "NoManifest".to_string()),
+            ("game".to_string(), "Idle".to_string()),
+            ("update".to_string(), "Unchecked".to_string()),
         ]
     }
 
