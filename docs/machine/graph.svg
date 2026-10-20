@@ -41,6 +41,8 @@
 <text x='294' y='262' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Logout</text>
 <path d='M 84 515 C 68 515 68 67 84 67' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
 <text x='64' y='294' text-anchor='end' font-family='monospace' font-size='10' fill='#444'>Logout</text>
+<path d='M 274 515 C 308 515 308 131 274 131' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
+<text x='312' y='326' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>NetworkRestored</text>
 <path d='M 479 84 L 479 114' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>
 <text x='485' y='102' text-anchor='start' font-family='monospace' font-size='10' fill='#444'>Begin</text>
 <path d='M 479 148 L 479 178' fill='none' stroke='#555' stroke-width='1.2' marker-end='url(#arrow)'/>

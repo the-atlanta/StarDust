@@ -32,6 +32,7 @@ digraph stardust_machine {
     "auth::AuthFailed" -> "auth::OfflineAuthed" [label="EnterOffline"];
     "auth::Authed" -> "auth::Unauthenticated" [label="Logout"];
     "auth::OfflineAuthed" -> "auth::Unauthenticated" [label="Logout"];
+    "auth::OfflineAuthed" -> "auth::ValidatingStored" [label="NetworkRestored"];
   }
   subgraph cluster_sync {
     label="sync";

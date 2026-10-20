@@ -44,6 +44,10 @@ axis "auth" {
     // Logout и смена сервера — из любой залогиненной точки назад в начало.
     edge "Authed" "Unauthenticated" on="Logout"
     edge "OfflineAuthed" "Unauthenticated" on="Logout"
+    // Сеть вернулась в оффлайн-режиме: ревалидация сохранённого токена
+    // (GET /api/session). Ребро потеряно в M0-спеке — без него выход из
+    // оффлайна только через logout. Добавлено в M2 (SPEC §2.4).
+    edge "OfflineAuthed" "ValidatingStored" on="NetworkRestored"
 }
 
 axis "sync" {

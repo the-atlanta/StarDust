@@ -133,6 +133,7 @@ pub mod auth {
         Retry,
         EnterOffline,
         Logout,
+        NetworkRestored,
     }
 
     impl Event {
@@ -157,6 +158,7 @@ pub mod auth {
                 Event::Retry => "Retry",
                 Event::EnterOffline => "EnterOffline",
                 Event::Logout => "Logout",
+                Event::NetworkRestored => "NetworkRestored",
             }
         }
     }
