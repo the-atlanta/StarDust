@@ -5,6 +5,7 @@
 # Результат: target/x86_64-unknown-linux-musl/watcher/stardust-watcher
 # Ожидание: бинарь ~67 КБ, RSS 92–96 КБ (self-measured, замер scripts/ ниже).
 set -e
+export PATH="$HOME/.local/bin:$PATH" # ld.lld = симлинк на rust-lld
 cd "$(dirname "$0")/../crates/stardust-watcher"
 cargo build --profile watcher --target x86_64-unknown-linux-musl
 BIN=../../target/x86_64-unknown-linux-musl/watcher/stardust-watcher

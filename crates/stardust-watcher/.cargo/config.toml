@@ -16,4 +16,11 @@ rustflags = [
   "-C", "force-frame-pointers=no",
   "-Z", "location-detail=none",
   "-Z", "fmt-debug=none",
+  "-C", "link-arg=-fuse-ld=lld",
+  "-C", "link-arg=-Wl,--gc-sections",
+  "-C", "link-arg=-Wl,--icf=all",
+  "-C", "link-arg=-Wl,-z,norelro",
+  "-C", "link-arg=-Wl,-z,noseparate-code",
+  "-C", "link-arg=-Wl,--build-id=none",
+  "-C", "link-arg=-Wl,--no-eh-frame-hdr",
 ]
