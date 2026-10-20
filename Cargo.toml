@@ -1,6 +1,9 @@
 # StarDust launcher workspace (этап M0 — каркас машины).
 # Раскладка крейтов: docs/repos.md §1.
 
+# panic = "immediate-abort" в [profile.watcher] — нестабильная фича cargo.
+cargo-features = ["panic-immediate-abort"]
+
 [workspace]
 resolver = "2"
 members = [
@@ -35,11 +38,15 @@ debug = 1
 lto = "thin"
 codegen-units = 1
 
-# Watcher/updater — микро-бинарии: abort (SPEC §2.20, бинарь ~47 КБ, R1).
-# Сборка: cargo build -p stardust-watcher --profile watcher --target x86_64-unknown-linux-musl
+# Watcher/updater — микро-бинарии: abort (SPEC §2.20, бинарь ~67 КБ,
+# RSS 92–96 КБ self-measured 20.10.2026). Полный рецепт (build-std +
+# immediate-abort + optimize_for_size) живёт в crates/stardust-watcher/.cargo/
+# и подхватывается только при сборке из этой директории — см. scripts/build-watcher.sh.
+# cargo игнорирует [profile] не в корне workspace, а panic = "immediate-abort"
+# требует cargo-features в манифесте крейта.
 [profile.watcher]
 inherits = "release"
-panic = "abort"
+panic = "immediate-abort"
 lto = "fat"
 codegen-units = 1
 strip = true

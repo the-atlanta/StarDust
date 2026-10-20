@@ -1,0 +1,19 @@
+# Сборка ТОЛЬКО watcher'а: build-std пересобирает std и выкидывает
+# неиспользуемое из libc-прослойки (R1: RSS 472K -> 92-96K self-measured).
+# Конфиг лежит в member-дире: cargo подхватывает его, когда cwd = crates/stardust-watcher.
+# Сборка из корня workspace (cargo test --workspace) его НЕ подхватывает — это фича:
+# build-std не должен трогать остальные крейты (R1: nightly-риск на весь воркспейс).
+# Каноничная сборка: scripts/build-watcher.sh
+
+[unstable]
+build-std = ["std", "panic_abort"]
+build-std-features = ["optimize_for_size"]
+
+[build]
+rustflags = [
+  "-C", "relocation-model=static",
+  "-C", "force-unwind-tables=no",
+  "-C", "force-frame-pointers=no",
+  "-Z", "location-detail=none",
+  "-Z", "fmt-debug=none",
+]
