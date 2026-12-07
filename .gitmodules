@@ -1,0 +1,3 @@
+[submodule "old_source"]
+	path = old_source
+	url = https://github.com/Zeragorn-ru/stardust.git
