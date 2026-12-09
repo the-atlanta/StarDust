@@ -1,0 +1,6 @@
+---- Minecraft Crash Report ----
+Time: 01.01.2025 00:00:00
+Description: Unexpected error
+
+java.lang.NullPointerException: old stale report from previous session
+	at net.minecraft.client.Minecraft.run(Minecraft.java:100)

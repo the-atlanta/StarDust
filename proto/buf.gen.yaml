@@ -1,0 +1,12 @@
+# Кодогенерация клиентов из контракта (buf generate).
+# Плагины добавляются по мере подключения языков; см. proto/README.md.
+version: v2
+clean: true
+plugins: []
+# Примеры (раскомментировать вместе с установкой плагинов):
+#  - remote: buf.build/protocolbuffers/rust
+#    out: ../core/src/generated
+#  - remote: buf.build/grpc/rust
+#    out: ../core/src/generated
+#  - remote: buf.build/protocolbuffers/swift
+#    out: ../clients/macos-swiftui/Generated

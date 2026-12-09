@@ -1,0 +1,20 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  # Прототипный контракт (слаис 0): Empty переиспользуется как request/
+  # response нескольких RPC, имена RPC-типов — исторические. Переименование
+  # было бы breaking-изменением контракта, поэтому только эти три правила
+  # выключены; весь остальной STANDARD работает.
+  ignore_only:
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - stardust/core/v1/core.proto
+    RPC_REQUEST_STANDARD_NAME:
+      - stardust/core/v1/core.proto
+    RPC_RESPONSE_STANDARD_NAME:
+      - stardust/core/v1/core.proto
+breaking:
+  use:
+    - FILE

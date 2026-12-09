@@ -1,0 +1,37 @@
+name: core-fast
+
+# Быстрый контур на push/PR: тесты ядра + контракт proto (lint/breaking/golden внутри cargo test).
+
+on:
+  push:
+    paths:
+      - "core/**"
+      - "proto/**"
+      - ".github/workflows/core-fast.yml"
+  pull_request:
+    paths:
+      - "core/**"
+      - "proto/**"
+      - ".github/workflows/core-fast.yml"
+  workflow_dispatch:
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          version: "latest"
+      - name: buf lint
+        working-directory: proto
+        run: buf lint
+      - name: buf breaking against master
+        run: buf breaking proto --against '.git#branch=master,subdir=proto'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo test
+        run: cargo test -p stardust-core
+      - name: cargo check workspace
+        run: cargo check --workspace

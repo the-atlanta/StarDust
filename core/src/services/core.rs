@@ -1,0 +1,99 @@
+use std::sync::Arc;
+
+use tonic::{Request, Response, Status};
+
+use crate::operations::OperationRegistry;
+use crate::ports::secret::{SecretStore, SecretStoreStrength};
+use crate::proto::core_service_server::CoreService;
+use crate::proto::{Empty, HealthStatus, VersionInfo};
+use crate::services::error_map::strength_to_proto;
+use crate::{CORE_VERSION, PROTOCOL_VERSION};
+
+#[derive(Clone)]
+pub struct CoreServiceImpl {
+    registry: Arc<OperationRegistry>,
+    secret_store: Arc<dyn SecretStore>,
+}
+
+impl CoreServiceImpl {
+    pub fn new(registry: Arc<OperationRegistry>, secret_store: Arc<dyn SecretStore>) -> Self {
+        Self {
+            registry,
+            secret_store,
+        }
+    }
+}
+
+impl std::fmt::Debug for CoreServiceImpl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CoreServiceImpl").finish_non_exhaustive()
+    }
+}
+
+#[tonic::async_trait]
+impl CoreService for CoreServiceImpl {
+    async fn get_version(&self, _request: Request<Empty>) -> Result<Response<VersionInfo>, Status> {
+        Ok(Response::new(VersionInfo {
+            core: CORE_VERSION.to_string(),
+            protocol: PROTOCOL_VERSION.to_string(),
+        }))
+    }
+
+    async fn health(&self, _request: Request<Empty>) -> Result<Response<HealthStatus>, Status> {
+        let strength = self.secret_store.strength();
+        let degraded_reason = match strength {
+            SecretStoreStrength::Strong => String::new(),
+            SecretStoreStrength::DegradedFile => "degraded_file_secret_store".to_string(),
+            SecretStoreStrength::Unavailable => "secret_store_unavailable".to_string(),
+        };
+        Ok(Response::new(HealthStatus {
+            serving: true,
+            version: CORE_VERSION.to_string(),
+            secret_store_strength: strength_to_proto(strength),
+            busy_operations: self.registry.busy_kinds(),
+            degraded_reason,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ports::fake::InMemorySecretStore;
+    use crate::ports::SystemIdGen;
+
+    fn test_impl() -> CoreServiceImpl {
+        CoreServiceImpl::new(
+            Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
+            Arc::new(InMemorySecretStore::default()),
+        )
+    }
+
+    #[tokio::test]
+    async fn get_version_returns_non_empty_versions() {
+        let response = test_impl()
+            .get_version(Request::new(Empty {}))
+            .await
+            .unwrap()
+            .into_inner();
+
+        assert!(!response.core.is_empty());
+        assert!(!response.protocol.is_empty());
+    }
+
+    #[tokio::test]
+    async fn health_is_serving() {
+        let response = test_impl()
+            .health(Request::new(Empty {}))
+            .await
+            .unwrap()
+            .into_inner();
+
+        assert!(response.serving);
+        assert_eq!(
+            response.secret_store_strength,
+            crate::proto::SecretStoreStrength::Strong as i32
+        );
+        assert!(response.degraded_reason.is_empty());
+    }
+}

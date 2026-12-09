@@ -1,0 +1,415 @@
+syntax = "proto3";
+
+package stardust.core.v1;
+
+// Контракт между ядром (Rust gRPC-демон) и клиентами.
+// Это единственный источник истины для всех языков: Swift, C#, Zig, C++, Go, Python, Kotlin.
+//
+// Правила:
+// - Поля только добавляются, номера и имена никогда не переиспользуются.
+// - Ломающие изменения - только через новый пакет (stardust.core.v2).
+// - Клиенты не содержат бизнес-логики: они рисуют UI и вызывают ядро.
+
+message Empty {}
+
+message VersionInfo {
+  string core = 1;     // версия ядра
+  string protocol = 2; // версия контракта
+}
+
+enum SecretStoreStrength {
+  SECRET_STORE_STRENGTH_UNSPECIFIED = 0;
+  SECRET_STORE_STRENGTH_STRONG = 1;
+  SECRET_STORE_STRENGTH_DEGRADED_FILE = 2;
+  SECRET_STORE_STRENGTH_UNAVAILABLE = 3;
+}
+
+message HealthStatus {
+  bool serving = 1; // ядро готово принимать запросы
+  string version = 2;
+  SecretStoreStrength secret_store_strength = 3;
+  repeated string busy_operations = 4;
+  string degraded_reason = 5;
+}
+
+// Машинно-читаемый вид ошибки: клиент строит человекочитаемый текст
+// из kind+code в своём i18n-слое; ядро сырой текст исключения не шлёт.
+// Номера стабильны, значения не переиспользуются.
+enum ErrorKind {
+  ERROR_KIND_UNSPECIFIED = 0;
+  ERROR_KIND_INVALID_INPUT = 1;
+  ERROR_KIND_UNAUTHORIZED = 2;
+  ERROR_KIND_BANNED = 3;
+  ERROR_KIND_NOT_FOUND = 4;
+  ERROR_KIND_CONFLICT = 5;
+  ERROR_KIND_INTEGRITY_MISMATCH = 6;
+  ERROR_KIND_DISK_FULL = 7;
+  ERROR_KIND_PERMISSION_DENIED = 8;
+  ERROR_KIND_NETWORK_TRANSIENT = 9;
+  ERROR_KIND_NETWORK_PERMANENT = 10;
+  ERROR_KIND_RATE_LIMITED = 11;
+  ERROR_KIND_UNSUPPORTED_LOADER = 12;
+  ERROR_KIND_CORRUPT_STATE = 13;
+  ERROR_KIND_CANCELLED = 14;
+  ERROR_KIND_BUSY = 15;
+  ERROR_KIND_CORE_DEGRADED_SECRET_STORE = 16;
+  ERROR_KIND_OFFLINE_STALE_CACHE = 17;
+}
+
+message ErrorInfo {
+  ErrorKind kind = 1;
+  string code = 2;
+  string phase = 3;
+  bool retryable = 4;
+  optional string operation_id = 5;
+  optional string debug_ref = 6;
+}
+
+message OperationSnapshot {
+  string operation_id = 1;
+  string state = 2;
+  string phase = 3;
+  double progress = 4;
+  uint64 seq = 5;
+  optional ErrorInfo error = 6;
+  repeated string warnings = 7;
+}
+
+message SubscribeOperationRequest {
+  string operation_id = 1;
+  uint64 from_seq = 2;
+}
+
+enum LogLevel {
+  LOG_LEVEL_UNSPECIFIED = 0;
+  LOG_LEVEL_DEBUG = 1;
+  LOG_LEVEL_INFO = 2;
+  LOG_LEVEL_WARN = 3;
+  LOG_LEVEL_ERROR = 4;
+}
+
+enum LogSource {
+  LOG_SOURCE_UNSPECIFIED = 0;
+  LOG_SOURCE_CORE = 1;
+  LOG_SOURCE_GAME = 2;
+  LOG_SOURCE_INSTALLER = 3;
+}
+
+message LogEntry {
+  int64 timestamp_ms = 1;
+  LogLevel level = 2;
+  string target = 3;
+  string message = 4;
+  LogSource source = 5;
+  optional string operation_id = 6;
+  optional string instance_key = 7;
+  optional string session_id = 8;
+  uint64 seq = 9;
+}
+
+message LogFilter {
+  optional LogLevel min_level = 1;
+  optional LogSource source = 2;
+  optional string query = 3;
+  bool regex = 4;
+}
+
+message LogSubscribeRequest {
+  LogFilter filter = 1;
+  uint64 cursor_seq = 2;
+}
+
+// Пользовательские настройки клиента. Секреты здесь не хранятся.
+message Settings {
+  bool dynamic_color = 1; // цвет из обоев/системы
+  bool legacy_design = 2; // вернуться к старому дизайну
+  bool animations = 3;
+  uint32 download_concurrency = 4;
+  bool preload_disabled_mods = 5;
+  string jvm_collector = 6;
+  string jvm_preset = 7;
+  repeated string jvm_custom_args = 8;
+  string update_channel = 9;
+}
+
+// Частичное обновление: отсутствующее поле не меняется.
+message SettingsPatch {
+  optional bool dynamic_color = 1;
+  optional bool legacy_design = 2;
+  optional bool animations = 3;
+  optional uint32 download_concurrency = 4;
+  optional bool preload_disabled_mods = 5;
+  optional string jvm_collector = 6;
+  optional string jvm_preset = 7;
+  // Repeated: пустой список в patch означает «не менять» (presence у repeated нет).
+  repeated string jvm_custom_args = 8;
+  optional string update_channel = 9;
+}
+
+// Базовый сервис ядра. Живёт локально (unix socket / loopback).
+service CoreService {
+  rpc GetVersion(Empty) returns (VersionInfo);
+  rpc Health(Empty) returns (HealthStatus);
+}
+
+// Настройки принадлежат ядру: клиенты их только читают и меняют.
+service SettingsService {
+  rpc GetSettings(Empty) returns (Settings);
+  rpc UpdateSettings(SettingsPatch) returns (Settings);
+}
+
+// Поток логов ядра/игры/инсталлятора: replay ring-buffer по cursor_seq,
+// затем живые события. Ошибка фильтра — типизированная ошибка RPC до стрима.
+service LogService {
+  rpc SubscribeLogs(LogSubscribeRequest) returns (stream LogEntry);
+}
+
+enum AuthPurpose {
+  AUTH_PURPOSE_UNSPECIFIED = 0;
+  AUTH_PURPOSE_LOGIN = 1;
+  AUTH_PURPOSE_PASSWORDLESS = 2;
+  AUTH_PURPOSE_PASSWORD_RESET = 3;
+}
+
+message Profile {
+  string profile_id = 1;
+  string username = 2;
+  bool banned = 3;
+}
+
+message SessionState {
+  bool authenticated = 1;
+  optional Profile profile = 2;
+}
+
+message CredentialsRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message PasswordlessRequest {
+  string username = 1;
+}
+
+message ConfirmResetRequest {
+  string challenge_id = 1;
+  string username = 2;
+  string code = 3;
+  string new_password = 4;
+}
+
+message OperationStarted {
+  string operation_id = 1;
+}
+
+message CancelOperationRequest {
+  string operation_id = 1;
+}
+
+// Операции входа: ответ сразу несёт operation_id, ход и исход — через
+// SubscribeOperation (фазы auth.awaiting_telegram / auth.polling /
+// auth.authenticated / auth.denied / auth.expired / auth.failed /
+// auth.cancelled). Токены через границу не ходят никогда.
+service AuthService {
+  rpc Login(CredentialsRequest) returns (OperationStarted);
+  rpc Register(CredentialsRequest) returns (OperationStarted);
+  rpc StartPasswordless(PasswordlessRequest) returns (OperationStarted);
+  rpc StartPasswordReset(PasswordlessRequest) returns (OperationStarted);
+  rpc ConfirmPasswordReset(ConfirmResetRequest) returns (Empty);
+  rpc Logout(Empty) returns (Empty);
+  rpc GetSession(Empty) returns (SessionState);
+  rpc CancelOperation(CancelOperationRequest) returns (Empty);
+  rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+}
+
+message ManifestState {
+  string server_id = 1;
+  string channel = 2;
+  string build_key = 3;
+  uint64 fetched_at_ms = 4;
+  uint64 cache_age_ms = 5;
+  bool offline = 6;
+  string loader = 7;
+  string mc_version = 8;
+}
+
+message GetInstanceRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string channel = 4;
+}
+
+message ModChoiceInfo {
+  string mod_id = 1;
+  string path = 2;
+  bool enabled = 3;
+  bool present = 4;
+}
+
+message ModChoicesResponse {
+  uint64 generation = 1;
+  repeated ModChoiceInfo choices = 2;
+}
+
+message SetModEnabledRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string mod_id = 4;
+  bool enabled = 5;
+}
+
+message SetModEnabledResponse {
+  uint64 generation = 1;
+  bool queued = 2;
+}
+
+message SelectProfileRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string profile_id = 4;
+}
+
+message SyncNowRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string channel = 4;
+}
+
+// Чтение манифеста и выборы модов. Синк (SyncNow) — Task 3b аддитивно.
+service ModpackService {
+  rpc GetManifestState(GetInstanceRequest) returns (ManifestState);
+  rpc GetModChoices(GetInstanceRequest) returns (ModChoicesResponse);
+  rpc SetModEnabled(SetModEnabledRequest) returns (SetModEnabledResponse);
+  rpc SelectProfile(SelectProfileRequest) returns (Empty);
+  rpc SyncNow(SyncNowRequest) returns (OperationStarted);
+  rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+}
+
+message LaunchRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string channel = 4;
+}
+
+message PrepareLaunchResponse {
+  bool offline_stale = 1;
+  uint64 cache_age_ms = 2;
+  string mc_version = 3;
+  string loader = 4;
+  repeated string conflicts = 5;
+}
+
+message JavaState {
+  bool ready = 1;
+  string vendor = 2;
+  uint32 major = 3;
+  string path = 4;
+  optional string cve_warning = 5;
+}
+
+message GameState {
+  string state = 1;
+  string phase = 2;
+  double progress = 3;
+  optional string operation_id = 4;
+  int64 pid = 5;
+  bool offline_stale = 6;
+  optional ErrorInfo error = 7;
+  repeated string warnings = 8;
+}
+
+message CancelLaunchRequest {
+  string operation_id = 1;
+}
+
+service MinecraftService {
+  rpc PrepareLaunch(LaunchRequest) returns (PrepareLaunchResponse);
+  rpc Launch(LaunchRequest) returns (OperationStarted);
+  rpc CancelLaunch(CancelLaunchRequest) returns (Empty);
+  rpc GetGameState(Empty) returns (GameState);
+  rpc SubscribeGameState(Empty) returns (stream GameState);
+  rpc GetJavaState(Empty) returns (JavaState);
+  rpc EnsureJava(LaunchRequest) returns (JavaState);
+  rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+}
+
+message PendingCrashInfo {
+  string crash_id = 1;
+  string fingerprint = 2;
+  string state = 3;
+  uint32 attempts = 4;
+  int64 created_at_ms = 5;
+}
+
+message CrashAnalysisInfo {
+  string crash_id = 1;
+  string status = 2;
+  string text = 3;
+}
+
+message SupportBundleInfo {
+  string core_log_path = 1;
+  string data_dir = 2;
+  uint64 pending_crashes = 3;
+  uint64 pending_sessions = 4;
+  uint64 telemetry_queue = 5;
+}
+
+message DiagnosticsSnapshot {
+  uint64 pending_crashes = 1;
+  uint64 pending_sessions = 2;
+  uint64 telemetry_queue = 3;
+  uint64 degraded_secret_events = 4;
+}
+
+message PendingCrashesResponse {
+  repeated PendingCrashInfo crashes = 1;
+}
+
+message CrashHistoryResponse {
+  repeated CrashAnalysisInfo entries = 1;
+}
+
+message DrainReportInfo {
+  uint64 sent = 1;
+  uint64 dropped = 2;
+}
+
+service DiagnosticsService {
+  rpc ListPendingCrashes(Empty) returns (PendingCrashesResponse);
+  rpc RetryPending(Empty) returns (DrainReportInfo);
+  rpc GetCrashAnalysisHistory(Empty) returns (CrashHistoryResponse);
+  rpc GetSupportBundleInfo(Empty) returns (SupportBundleInfo);
+  rpc GetDiagnosticsSnapshot(Empty) returns (DiagnosticsSnapshot);
+}
+
+message UpdateInfo {
+  string version = 1;
+  string channel = 2;
+  string sha256 = 3;
+  uint64 size = 4;
+  bool mandatory = 5;
+}
+
+message CheckUpdateResponse {
+  optional UpdateInfo update = 1;
+}
+
+service UpdateService {
+  rpc CheckUpdate(Empty) returns (CheckUpdateResponse);
+  rpc StartUpdate(Empty) returns (OperationStarted);
+  rpc RollbackUpdate(Empty) returns (Empty);
+  rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+}
+
+// Черновые границы будущих сервисов (ещё не описаны):
+// - AuthService      - вход, сессия, 2FA, профиль, скины
+// - ModpackService   - манифест, синхронизация сборки, профили, конфликты
+// - MinecraftService - установка и запуск, Java, логи, диагностика
+// - UpdateService    - самообновление ядра и клиентов
+// - TelemetryService - статистика и crash reports

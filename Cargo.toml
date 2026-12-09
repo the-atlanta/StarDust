@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+    "core",
+    "server",
+    "telegram",
+    "clients/gpui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+directories = "5"
+
+# Релизный профиль для клиента: тонкий LTO, без символов, один codegen-unit.
+# Проверяется cargo check --workspace (core/server/telegram не ломаются).
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
+panic = "abort"

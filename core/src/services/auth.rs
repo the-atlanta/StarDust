@@ -1,0 +1,154 @@
+//! Тонкий proto-адаптер auth: доменный `SessionActor` + реестр операций.
+//! Токены в ответах отсутствуют по построению (в proto нет их полей).
+
+use std::pin::Pin;
+use std::sync::Arc;
+
+use futures_util::Stream;
+use tonic::{Request, Response, Status};
+
+use crate::auth::session::{Profile, SessionActor};
+use crate::operations::OperationRegistry;
+use crate::proto::auth_service_server::AuthService;
+use crate::proto::{
+    CancelOperationRequest, ConfirmResetRequest, CredentialsRequest, Empty, OperationSnapshot,
+    OperationStarted, PasswordlessRequest, Profile as ProfileProto, SessionState,
+    SubscribeOperationRequest,
+};
+use crate::services::error_map::{domain_to_status, snapshot_to_proto};
+
+#[derive(Clone)]
+pub struct AuthServiceImpl {
+    auth: SessionActor,
+    registry: Arc<OperationRegistry>,
+}
+
+impl AuthServiceImpl {
+    pub fn new(auth: SessionActor, registry: Arc<OperationRegistry>) -> Self {
+        Self { auth, registry }
+    }
+}
+
+fn started(operation_id: String) -> Response<OperationStarted> {
+    Response::new(OperationStarted { operation_id })
+}
+
+fn profile_to_proto(profile: &Profile) -> ProfileProto {
+    ProfileProto {
+        profile_id: profile.profile_id.clone(),
+        username: profile.username.clone(),
+        banned: profile.banned,
+    }
+}
+
+#[tonic::async_trait]
+impl AuthService for AuthServiceImpl {
+    async fn login(
+        &self,
+        request: Request<CredentialsRequest>,
+    ) -> Result<Response<OperationStarted>, Status> {
+        let req = request.into_inner();
+        let op = self
+            .auth
+            .login(req.username, req.password)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(started(op))
+    }
+
+    async fn register(
+        &self,
+        request: Request<CredentialsRequest>,
+    ) -> Result<Response<OperationStarted>, Status> {
+        let req = request.into_inner();
+        let op = self
+            .auth
+            .register(req.username, req.password)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(started(op))
+    }
+
+    async fn start_passwordless(
+        &self,
+        request: Request<PasswordlessRequest>,
+    ) -> Result<Response<OperationStarted>, Status> {
+        let op = self
+            .auth
+            .start_passwordless(request.into_inner().username)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(started(op))
+    }
+
+    async fn start_password_reset(
+        &self,
+        request: Request<PasswordlessRequest>,
+    ) -> Result<Response<OperationStarted>, Status> {
+        let op = self
+            .auth
+            .start_password_reset(request.into_inner().username)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(started(op))
+    }
+
+    async fn confirm_password_reset(
+        &self,
+        request: Request<ConfirmResetRequest>,
+    ) -> Result<Response<Empty>, Status> {
+        let req = request.into_inner();
+        self.auth
+            .confirm_password_reset(req.username, req.challenge_id, req.code, req.new_password)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(Response::new(Empty {}))
+    }
+
+    async fn logout(&self, _request: Request<Empty>) -> Result<Response<Empty>, Status> {
+        self.auth.logout().await.map_err(domain_to_status)?;
+        Ok(Response::new(Empty {}))
+    }
+
+    async fn cancel_operation(
+        &self,
+        request: Request<CancelOperationRequest>,
+    ) -> Result<Response<Empty>, Status> {
+        self.auth
+            .cancel_operation(&request.into_inner().operation_id)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(Response::new(Empty {}))
+    }
+
+    async fn get_session(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<SessionState>, Status> {
+        let profile = self.auth.get_session().await.map_err(domain_to_status)?;
+        Ok(Response::new(SessionState {
+            authenticated: profile.is_some(),
+            profile: profile.as_ref().map(profile_to_proto),
+        }))
+    }
+
+    type SubscribeOperationStream =
+        Pin<Box<dyn Stream<Item = Result<OperationSnapshot, Status>> + Send>>;
+
+    async fn subscribe_operation(
+        &self,
+        request: Request<SubscribeOperationRequest>,
+    ) -> Result<Response<Self::SubscribeOperationStream>, Status> {
+        let req = request.into_inner();
+        let rx = self
+            .registry
+            .subscribe(&req.operation_id, req.from_seq)
+            .map_err(domain_to_status)?;
+        let stream = futures_util::stream::unfold(rx, |mut receiver| async move {
+            receiver.recv().await.map(|snap| {
+                (Ok(snapshot_to_proto(&snap)), receiver)
+            })
+        });
+        Ok(Response::new(Box::pin(stream)))
+    }
+}

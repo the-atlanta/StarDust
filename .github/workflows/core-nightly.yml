@@ -1,0 +1,70 @@
+name: core-nightly
+
+# Ночной контур: fuzz (3 таргета), mutation testing, расширенный proptest.
+# cargo-fuzz/cargo-mutants ставятся в джобах (медленно, но ночной прогон это допускает).
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fuzz
+      - name: install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: fuzz manifest_parse
+        working-directory: core
+        run: cargo fuzz run manifest_parse -- -max_total_time=120
+      - name: fuzz settings_parse
+        working-directory: core
+        run: cargo fuzz run settings_parse -- -max_total_time=120
+      - name: fuzz log_line_parse
+        working-directory: core
+        run: cargo fuzz run log_line_parse -- -max_total_time=120
+      - name: upload corpus
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-corpus
+          path: core/fuzz/corpus
+          if-no-files-found: ignore
+
+  mutants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mutants
+      - name: install cargo-mutants
+        run: cargo install cargo-mutants --locked
+      - name: cargo mutants (allowlist см. core/mutants-allowlist.txt)
+        continue-on-error: true
+        run: cargo mutants -p stardust-core --timeout 120 --no-shuffle
+      - name: upload mutants report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-out
+          path: mutants.out
+          if-no-files-found: ignore
+
+  proptest-wide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo test (расширенный proptest)
+        env:
+          PROPTEST_CASES: "100000"
+        run: cargo test -p stardust-core

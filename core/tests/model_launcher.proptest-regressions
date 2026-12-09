@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fb4755d48ea71c8fbe79e27c67e5704f761a06210ffac893f3ad40d55aa62794 # shrinks to events = [CacheCorrupt, Toggle(2, true), CacheCorrupt, NetworkBack, NetworkBack, Toggle(1, false), Toggle(2, false), Toggle(0, false), CacheCorrupt, CancelSync, DiskFull(true), NetworkBack, DiskFull(false), NetworkLost, Toggle(0, false), NetworkLost, NetworkLost, Toggle(0, true), SyncNow, NetworkBack, NetworkLost, NetworkBack, NetworkBack, SyncNow]
+cc 6476d2d36df31a962a7343732fb2078b96fa1dbb24d3e80f1ec613d95e474a6f # shrinks to events = [Toggle(1, false), SyncNow]

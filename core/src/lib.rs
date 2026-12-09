@@ -1,0 +1,159 @@
+//! stardust-core - локальный gRPC-демон ядра Stardust.
+//!
+//! Клиенты - тонкие оболочки: вся логика, состояние и секреты живут здесь.
+
+pub mod auth;
+pub mod backend;
+pub mod config;
+pub mod diagnostics;
+pub mod downloader;
+pub mod error;
+pub mod gc;
+pub mod java;
+pub mod loaders;
+pub mod logs;
+pub mod minecraft;
+pub mod modpack;
+pub mod modrinth;
+pub mod operations;
+pub mod paths;
+pub mod ports;
+pub mod services;
+pub mod settings;
+pub mod update;
+
+/// Сгенерированные из `proto/` типы и трейты.
+pub mod proto {
+    tonic::include_proto!("stardust.core.v1");
+}
+
+pub use config::Config;
+pub use settings::{Settings, SettingsActor, SettingsPatchDomain};
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use auth::session::SessionActor;
+use diagnostics::CrashCollector;
+use java::resolver::JavaResolver;
+use logs::LogHub;
+use minecraft::launch::LaunchActor;
+use operations::OperationRegistry;
+use ports::secret::SecretStore;
+use modpack::ModpackCore;
+use proto::auth_service_server::AuthServiceServer;
+use proto::core_service_server::CoreServiceServer;
+use proto::diagnostics_service_server::DiagnosticsServiceServer;
+use proto::log_service_server::LogServiceServer;
+use proto::minecraft_service_server::MinecraftServiceServer;
+use proto::modpack_service_server::ModpackServiceServer;
+use proto::settings_service_server::SettingsServiceServer;
+use proto::update_service_server::UpdateServiceServer;
+use services::{
+    AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LogServiceImpl, MinecraftServiceImpl,
+    ModpackServiceImpl, SettingsServiceImpl, UpdateServiceImpl,
+};
+
+/// Версия ядра из Cargo.
+pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Версия контракта `stardust.core.v1`.
+pub const PROTOCOL_VERSION: &str = "1";
+
+/// Зависимости демона: актор настроек, реестр операций, секрет-стор.
+/// Следующие слайсы добавляют поля аддитивно.
+pub struct CoreDeps {
+    pub settings: SettingsActor,
+    pub registry: Arc<OperationRegistry>,
+    pub secret_store: Arc<dyn SecretStore>,
+    pub logs: Arc<LogHub>,
+    pub auth: SessionActor,
+    pub modpack: Arc<ModpackCore>,
+    pub launch: LaunchActor,
+    pub java: Arc<JavaResolver>,
+    pub diagnostics: Arc<CrashCollector>,
+    pub update: crate::update::actor::UpdateActor,
+    pub paths: crate::paths::DataPaths,
+}
+
+/// Поднимает gRPC-сервер ядра на готовом листенере и работает до `shutdown`.
+///
+/// Листенер биндится вызывающим ДО спавна сервера: сокет уже слушает
+/// (ядро принимает соединения в backlog), поэтому клиент не может получить
+/// `Connection refused` из-за гонки старта (фикс флаки харнесса тестов).
+pub async fn serve_with_listener(
+    listener: tokio::net::TcpListener,
+    deps: CoreDeps,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Err(err) = deps.update.sweep_staging().await {
+        tracing::warn!(code = %err.code, "update staging sweep не удался");
+    }
+    // Восстановление после рестарта ядра + drain при активной сессии (Task 5).
+    if let Err(err) = deps.launch.recover_on_start(&*deps.secret_store).await {
+        tracing::warn!(code = %err.code, "recover_on_start не удался");
+    }
+    if matches!(deps.auth.get_session().await, Ok(Some(_))) {
+        if let Err(err) = crate::diagnostics::drain_all(
+            deps.diagnostics.queues().as_ref(),
+            &deps.diagnostics,
+            deps.diagnostics.telemetry().as_ref(),
+        )
+        .await
+        {
+            tracing::warn!(code = %err.code, "startup drain не удался");
+        }
+    }
+    tonic::transport::Server::builder()
+        .add_service(CoreServiceServer::new(CoreServiceImpl::new(
+            deps.registry.clone(),
+            deps.secret_store.clone(),
+        )))
+        .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
+            Arc::new(deps.settings),
+        )))
+        .add_service(LogServiceServer::new(LogServiceImpl::new(deps.logs.clone())))
+        .add_service(AuthServiceServer::new(AuthServiceImpl::new(
+            deps.auth.clone(),
+            deps.registry.clone(),
+        )))
+        .add_service(ModpackServiceServer::new(ModpackServiceImpl::new(
+            deps.modpack.clone(),
+            deps.registry.clone(),
+        )))
+        .add_service(MinecraftServiceServer::new(MinecraftServiceImpl::new(
+            deps.launch.clone(),
+            deps.registry.clone(),
+            deps.java.clone(),
+            deps.modpack.clone(),
+        )))
+        .add_service(UpdateServiceServer::new(UpdateServiceImpl::new(
+            deps.update.clone(),
+            deps.registry.clone(),
+        )))
+        .add_service(DiagnosticsServiceServer::new(DiagnosticsServiceImpl::new(
+            deps.diagnostics.queues().clone(),
+            deps.diagnostics.clone(),
+            deps.diagnostics.telemetry().clone(),
+            deps.paths.clone(),
+            deps.secret_store.clone(),
+        )))
+        .serve_with_incoming_shutdown(
+            tonic::transport::server::TcpIncoming::from(listener),
+            shutdown,
+        )
+        .await?;
+
+    Ok(())
+}
+
+/// Поднимает gRPC-сервер ядра и работает до `shutdown` (продакшен-путь:
+/// биндит адрес сам и делегирует в `serve_with_listener`).
+pub async fn serve(
+    addr: SocketAddr,
+    deps: CoreDeps,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    serve_with_listener(listener, deps, shutdown).await
+}

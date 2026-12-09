@@ -1,0 +1,44 @@
+name: platforms-e2e
+
+# Матрица платформ: сборка + grpc-E2E + smoke живого демона (health через поднятый процесс).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "core/**"
+      - ".github/workflows/platforms-e2e.yml"
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: cargo build -p stardust-core
+      - name: grpc E2E
+        run: cargo test -p stardust-core --test grpc
+      - name: smoke демон (старт + живой процесс)
+        shell: python
+        run: |
+          import os, subprocess, sys, tempfile, time
+          env = dict(os.environ)
+          env["STARDUST_DATA_DIR"] = tempfile.mkdtemp(prefix="stardust-smoke-")
+          env["STARDUST_GRPC_ADDR"] = "127.0.0.1:47631"
+          exe = "target/debug/stardust-core"
+          if os.name == "nt":
+              exe = "target/debug/stardust-core.exe"
+          proc = subprocess.Popen([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          try:
+              time.sleep(3)
+              assert proc.poll() is None, "демон обязан жить после старта"
+          finally:
+              proc.terminate()
+              out, _ = proc.communicate(timeout=10)
+          assert "запускается" in out, f"нет стартового лога: {out[:500]}"
+          print("smoke ok")
