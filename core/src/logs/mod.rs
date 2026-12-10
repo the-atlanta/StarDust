@@ -26,6 +26,7 @@ const CHANNEL_CAPACITY: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogLevelDomain {
+    Trace,
     Debug,
     Info,
     Warn,
@@ -150,8 +151,11 @@ mod text;
 
 use self::hub::rotated_path;
 use self::text::{find_ascii_ci, is_value_terminator};
+pub mod trace_layer;
+
 pub use hub::LogHub;
 pub use text::redact;
+pub use trace_layer::{set_global_hub, HubForwardLayer};
 
 #[cfg(test)]
 mod tests;

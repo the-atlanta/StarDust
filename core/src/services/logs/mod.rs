@@ -39,6 +39,7 @@ pub use ingest::ingest_into_hub;
 
 fn level_to_proto(level: LogLevelDomain) -> i32 {
     let proto = match level {
+        LogLevelDomain::Trace => LogLevel::Trace,
         LogLevelDomain::Debug => LogLevel::Debug,
         LogLevelDomain::Info => LogLevel::Info,
         LogLevelDomain::Warn => LogLevel::Warn,
@@ -48,7 +49,9 @@ fn level_to_proto(level: LogLevelDomain) -> i32 {
 }
 
 fn level_from_proto(value: i32) -> Option<LogLevelDomain> {
-    if value == LogLevel::Debug as i32 {
+    if value == LogLevel::Trace as i32 {
+        Some(LogLevelDomain::Trace)
+    } else if value == LogLevel::Debug as i32 {
         Some(LogLevelDomain::Debug)
     } else if value == LogLevel::Info as i32 {
         Some(LogLevelDomain::Info)

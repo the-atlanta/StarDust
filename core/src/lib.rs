@@ -101,6 +101,7 @@ pub async fn serve_with_listener(
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Диагноз смерти ядра: panic-hook пишет last-exit.json в data_dir.
+    crate::logs::set_global_hub(deps.logs.clone());
     crate::diagnostics::last_exit::install_panic_hook(deps.paths.root.clone(), deps.logs.clone());
     // Автономность от родителя: SIGHUP игнорируем (закрытие терминала/
     // смерть лаунчера ядро не убивают; смерть фиксируем только по
@@ -238,8 +239,10 @@ pub async fn serve_with_listener(
     {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while !deps.registry.busy_kinds().is_empty() && std::time::Instant::now() < deadline {
+            tracing::trace!(busy = ?deps.registry.busy_kinds(), "graceful drain: ждём операции");
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         }
+        tracing::trace!(busy = ?deps.registry.busy_kinds(), "graceful drain: завершён");
         let still_busy = deps.registry.busy_kinds();
         if !still_busy.is_empty() {
             tracing::warn!(busy = ?still_busy, "graceful drain timeout: выход с активными операциями");

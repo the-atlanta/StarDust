@@ -56,14 +56,40 @@ impl BackendClient {
         loop {
             let parsed = url::Url::parse(&req.url).map_err(|_| invalid_url())?;
             let host = parsed.host_str().ok_or_else(invalid_url)?.to_string();
-            let ips = self.resolver.resolve(&host).await?;
-            check_resolved_not_private(&ips, self.policy.allow_private_dev).await?;
-            self.policy.validate_url(&req.url)?;
+            let ips = match self.resolver.resolve(&host).await {
+                Ok(ips) => ips,
+                Err(err) => {
+                    tracing::trace!(host = %host, code = %err.code, "backend hop: resolve failed");
+                    return Err(err);
+                }
+            };
+            tracing::trace!(
+                host = %host,
+                path = %parsed.path(),
+                ips = ips.len(),
+                redirect_hop = redirects_done,
+                "backend hop: resolved"
+            );
+            if let Err(err) = check_resolved_not_private(&ips, self.policy.allow_private_dev).await {
+                tracing::trace!(host = %host, code = %err.code, decision = "reject private resolved address", "backend hop: blocked");
+                return Err(err);
+            }
+            if let Err(err) = self.policy.validate_url(&req.url) {
+                tracing::trace!(host = %host, code = %err.code, decision = "reject by allowlist", "backend hop: blocked");
+                return Err(err);
+            }
 
             let prev_method = req.method.clone();
             let prev_headers = req.headers.clone();
-            let resp = self.transport.execute_once(req).await?;
+            let resp = match self.transport.execute_once(req).await {
+                Ok(resp) => resp,
+                Err(err) => {
+                    tracing::trace!(host = %host, code = %err.code, "backend hop: transport failed");
+                    return Err(err);
+                }
+            };
 
+            tracing::trace!(host = %host, status = resp.status, "backend hop: response");
             let is_redirect = matches!(resp.status, 301 | 302 | 303 | 307 | 308);
             if !is_redirect {
                 return Ok(resp);
@@ -76,6 +102,7 @@ impl BackendClient {
             let Some(location) = location else {
                 return Ok(resp);
             };
+            tracing::trace!(host = %host, status = resp.status, redirect_hop = redirects_done + 1, decision = "follow redirect", "backend hop: redirect");
             if redirects_done >= 5 {
                 return Err(DomainError::new(
                     ErrorKind::NetworkPermanent,

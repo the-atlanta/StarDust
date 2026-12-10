@@ -136,6 +136,7 @@ pub(crate) async fn extract_tar_gz_bytes(fs: &dyn FileSystem, bytes: &[u8], dest
 }
 
 pub(super) async fn find_java_bin(fs: &dyn FileSystem, root: &Path, depth: usize) -> Result<Option<PathBuf>> {
+    tracing::trace!(root = %root.display(), depth, "java binary search");
     if depth == 0 {
         return Ok(None);
     }
@@ -145,10 +146,13 @@ pub(super) async fn find_java_bin(fs: &dyn FileSystem, root: &Path, depth: usize
     };
     let has_java_file = names.iter().any(|n| n == "java" || n == "java.exe");
     let here_is_bin = root.file_name().map(|n| n.to_string_lossy() == "bin").unwrap_or(false);
+    tracing::trace!(root = %root.display(), has_java_file, here_is_bin, "java binary search: dir contents");
     if here_is_bin && has_java_file {
         for name in &names {
             if name == "java" || name == "java.exe" {
-                return Ok(Some(root.join(name)));
+                let found = root.join(name);
+                tracing::trace!(path = %found.display(), decision = "selected java binary", "java binary search");
+                return Ok(Some(found));
             }
         }
     }
@@ -157,6 +161,7 @@ pub(super) async fn find_java_bin(fs: &dyn FileSystem, root: &Path, depth: usize
         if let Ok(Some(meta)) = fs.metadata(&child).await {
             if meta.is_dir {
                 if let Some(found) = Box::pin(find_java_bin(fs, &child, depth - 1)).await? {
+                    tracing::trace!(path = %found.display(), root = %root.display(), decision = "found in subdir", "java binary search");
                     return Ok(Some(found));
                 }
             }

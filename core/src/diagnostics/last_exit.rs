@@ -24,15 +24,30 @@ pub fn last_exit_path(root: &Path) -> PathBuf {
     root.join("diagnostics").join("last-exit.json")
 }
 
-pub fn tail_from_hub(hub: &LogHub, limit: usize) -> Vec<String> {
+pub const LAST_EXIT_TAIL_LIMIT: usize = 200;
+
+/// Хвост для диагноза: сначала ring-buffer Hub (включая trace-записи
+/// слоя форварда), строки вида `[LEVEL] target: message`; если ring
+/// пуст (смерть до старта хаба) — последние строки файлового лога.
+pub fn tail_from_hub(hub: &LogHub, root: &Path, limit: usize) -> Vec<String> {
     let compiled = match LogFilter::default().compile() {
         Ok(filter) => filter,
         Err(_) => return Vec::new(),
     };
-    hub.snapshot(&compiled, limit)
+    let ring: Vec<String> = hub
+        .snapshot(&compiled, limit)
         .iter()
-        .map(|record| record.message.clone())
-        .collect()
+        .map(|record| format!("[{:?}] {}: {}", record.level, record.target, record.message))
+        .collect();
+    if !ring.is_empty() {
+        return ring;
+    }
+    let log_path = root.join("logs").join("core.log");
+    let Ok(text) = std::fs::read_to_string(&log_path) else {
+        return Vec::new();
+    };
+    let tail: Vec<String> = text.lines().rev().take(limit).map(str::to_string).collect();
+    tail.into_iter().rev().collect()
 }
 
 /// Синхронная запись (без await) — пригодна для panic-hook.
@@ -79,7 +94,7 @@ pub fn install_panic_hook(root: PathBuf, hub: std::sync::Arc<LogHub>) {
                 signal: None,
                 at_ms: wall.now_ms(),
                 core_version: crate::CORE_VERSION.to_string(),
-                log_tail: tail_from_hub(&hub, 50),
+                log_tail: tail_from_hub(&hub, &root, LAST_EXIT_TAIL_LIMIT),
             },
         );
         previous(info);
@@ -133,8 +148,11 @@ mod tests {
                 session_id: None,
             });
         }
-        let tail = tail_from_hub(&hub, 3);
-        assert_eq!(tail, vec!["msg-2".to_string(), "msg-3".to_string(), "msg-4".to_string()]);
+        let root = PathBuf::from("/tmp/stardust-last-exit-tail-test");
+        let tail = tail_from_hub(&hub, &root, 3);
+        assert_eq!(tail.len(), 3);
+        assert!(tail[0].contains("msg-2") && tail[2].contains("msg-4"), "формат с уровнем: {tail:?}");
+        assert!(tail.iter().all(|line| line.starts_with('[')), "префикс уровня: {tail:?}");
         let _ = ManualClock::new(0).now_ms();
     }
 }

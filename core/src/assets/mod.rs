@@ -87,6 +87,7 @@ impl LiveAssets {
         {
             return Err(invalid_input("assets.bad_username"));
         }
+        tracing::trace!(username, "skin lookup by name");
         let url = format!("https://{LOOKUP_HOST}/minecraft/profile/lookup/name/{username}");
         let value = self.get_json(LOOKUP_HOST, url).await?;
         let id = value
@@ -140,11 +141,14 @@ impl LiveAssets {
 
     async fn texture_png(&self, hash: &str) -> Result<(Vec<u8>, AssetSource)> {
         let cache_path = self.paths.skins_cache_dir().join(format!("{hash}.png"));
+        tracing::trace!(hash, "texture cache probe");
         if self.fs.exists(&cache_path).await {
             if let Ok(bytes) = self.fs.read(&cache_path).await {
+                tracing::trace!(hash, path = %cache_path.display(), decision = "cache hit", "texture fetch");
                 return Ok((bytes, AssetSource::Cache));
             }
         }
+        tracing::trace!(hash, path = %cache_path.display(), decision = "cache miss, fetch network", "texture fetch");
         let backend = self.backend_for(TEXTURE_HOST);
         let response = backend
             .execute(HttpRequest {

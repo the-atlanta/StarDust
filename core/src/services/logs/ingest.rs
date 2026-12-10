@@ -10,7 +10,8 @@ const MAX_TARGET_CHARS: usize = 128;
 
 fn parse_level(text: &str) -> LogLevelDomain {
     match text.trim().to_ascii_lowercase().as_str() {
-        "debug" | "trace" => LogLevelDomain::Debug,
+        "trace" => LogLevelDomain::Trace,
+        "debug" => LogLevelDomain::Debug,
         "warn" | "warning" => LogLevelDomain::Warn,
         "error" => LogLevelDomain::Error,
         _ => LogLevelDomain::Info,

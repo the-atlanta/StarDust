@@ -42,6 +42,12 @@ impl std::fmt::Debug for CoreServiceImpl {
 #[tonic::async_trait]
 impl CoreService for CoreServiceImpl {
     async fn get_version(&self, _request: Request<Empty>) -> Result<Response<VersionInfo>, Status> {
+        tracing::trace!(
+            core = CORE_VERSION,
+            protocol = PROTOCOL_VERSION,
+            demo_mode = self.demo_mode,
+            "handshake GetVersion"
+        );
         Ok(Response::new(VersionInfo {
             core: CORE_VERSION.to_string(),
             protocol: PROTOCOL_VERSION.to_string(),

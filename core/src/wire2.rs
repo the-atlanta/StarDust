@@ -82,7 +82,7 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
                 signal: Some(signal_name.to_string()),
                 at_ms: SystemClock.now_ms(),
                 core_version: stardust_core::CORE_VERSION.to_string(),
-                log_tail: stardust_core::diagnostics::last_exit::tail_from_hub(&shutdown_logs, 50),
+                log_tail: stardust_core::diagnostics::last_exit::tail_from_hub(&shutdown_logs, &shutdown_paths.root, stardust_core::diagnostics::last_exit::LAST_EXIT_TAIL_LIMIT),
             },
         );
     })
