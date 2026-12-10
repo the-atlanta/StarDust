@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Референс: ядро как системная служба macOS (независимый sidecar).
+     Установка вручную: cp в ~/Library/LaunchAgents/ && launchctl load … -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.stardust.core</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/stardust-core</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>STARDUST_GRPC_ADDR</key>
+        <string>127.0.0.1:47627</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>StandardOutPath</key>
+    <string>/tmp/stardust-core.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/stardust-core.err.log</string>
+</dict>
+</plist>

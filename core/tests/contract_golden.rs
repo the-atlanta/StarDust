@@ -7,7 +7,8 @@ use prost::Message;
 use stardust_core::proto::{
     DiagnosticsSnapshot, ErrorInfo, ErrorKind, LogEntry, LogFilter, LogLevel, LogSource,
     ManifestState, ModChoiceInfo, ModChoicesResponse, OperationSnapshot, PendingCrashInfo,
-    AchievementItem, Profile, SessionState, Settings, UpdateInfo as UpdateInfoProto, VersionInfo,
+    AchievementItem, HealthStatus, Profile, SessionState, Settings,
+    UpdateInfo as UpdateInfoProto, VersionInfo,
 };
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -250,4 +251,23 @@ fn achievement_item_roundtrip() {
     };
     let back = AchievementItem::decode(&item.encode_to_vec()[..]).expect("decode");
     assert_eq!(back, item);
+}
+
+#[test]
+fn health_status_safe_to_stop_roundtrip() {
+    let health = HealthStatus {
+        serving: true,
+        version: "0.1.0".to_string(),
+        secret_store_strength: 0,
+        busy_operations: vec!["sync".to_string()],
+        degraded_reason: String::new(),
+        safe_to_stop: false,
+        active_operations: 2,
+        sync_operations: 1,
+        launch_operations: 1,
+        update_operations: 0,
+        game_running: true,
+    };
+    let back = HealthStatus::decode(&health.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back, health);
 }

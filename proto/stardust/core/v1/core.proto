@@ -33,6 +33,15 @@ message HealthStatus {
   SecretStoreStrength secret_store_strength = 3;
   repeated string busy_operations = 4;
   string degraded_reason = 5;
+  // Безопасно ли останавливать ядро сейчас: нет активных операций
+  // и игра не запущена. Небезопасно — лаунчер предлагает force reload
+  // только с согласия пользователя.
+  bool safe_to_stop = 6;
+  uint64 active_operations = 7;
+  uint64 sync_operations = 8;
+  uint64 launch_operations = 9;
+  uint64 update_operations = 10;
+  bool game_running = 11;
 }
 
 // Машинно-читаемый вид ошибки: клиент строит человекочитаемый текст

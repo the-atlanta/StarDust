@@ -191,6 +191,20 @@ impl OperationRegistry {
         inner.get(operation_id).map(|r| r.snapshot.clone())
     }
 
+    /// Число незавершённых операций по виду (для Health-счётчиков).
+    pub fn busy_count(&self, kind: &str) -> u64 {
+        let inner = self.inner.lock().expect("OperationRegistry mutex отравлен");
+        inner
+            .values()
+            .filter(|r| !r.finished && r.snapshot.kind == kind)
+            .count() as u64
+    }
+
+    pub fn active_count(&self) -> u64 {
+        let inner = self.inner.lock().expect("OperationRegistry mutex отравлен");
+        inner.values().filter(|r| !r.finished).count() as u64
+    }
+
     pub fn busy_kinds(&self) -> Vec<String> {
         let inner = self.inner.lock().expect("OperationRegistry mutex отравлен");
         let mut kinds: Vec<String> = inner

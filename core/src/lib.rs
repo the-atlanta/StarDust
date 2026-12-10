@@ -100,6 +100,21 @@ pub async fn serve_with_listener(
     deps: CoreDeps,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    // Диагноз смерти ядра: panic-hook пишет last-exit.json в data_dir.
+    crate::diagnostics::last_exit::install_panic_hook(deps.paths.root.clone(), deps.logs.clone());
+    // Автономность от родителя: SIGHUP игнорируем (закрытие терминала/
+    // смерть лаунчера ядро не убивают; смерть фиксируем только по
+    // SIGTERM/SIGINT и panic — диагностика в wire2/main shutdown).
+    #[cfg(unix)]
+    tokio::spawn(async {
+        if let Ok(mut sighup) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())
+        {
+            while sighup.recv().await.is_some() {
+                tracing::debug!("SIGHUP проигнорирован: ядро автономно");
+            }
+        }
+    });
     // Demo-режим: никаких побочных эффектов реального мира на старте —
     // ни staging-sweep, ни recovery, ни drain в сеть.
     if !deps.demo_mode {
@@ -129,6 +144,7 @@ pub async fn serve_with_listener(
                 deps.registry.clone(),
                 deps.secret_store.clone(),
                 deps.demo_mode,
+                Some(deps.launch.clone()),
             )))
             .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
                 Arc::new(deps.settings),
@@ -169,6 +185,7 @@ pub async fn serve_with_listener(
                 deps.registry.clone(),
                 deps.secret_store.clone(),
                 deps.demo_mode,
+                Some(deps.launch.clone()),
             )))
             .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
                 Arc::new(deps.settings),
@@ -210,6 +227,20 @@ pub async fn serve_with_listener(
                 shutdown,
             )
             .await?;
+    }
+
+    // Graceful drain: новые соединения уже не принимаются (listener
+    // закрыт shutdown'ом tonic); ждём завершения активных операций
+    // с таймаутом — дальше только внешняя эскалация (force kill).
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !deps.registry.busy_kinds().is_empty() && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        let still_busy = deps.registry.busy_kinds();
+        if !still_busy.is_empty() {
+            tracing::warn!(busy = ?still_busy, "graceful drain timeout: выход с активными операциями");
+        }
     }
 
     Ok(())

@@ -14,6 +14,7 @@ pub struct CoreServiceImpl {
     registry: Arc<OperationRegistry>,
     secret_store: Arc<dyn SecretStore>,
     demo_mode: bool,
+    launch: Option<crate::minecraft::launch::LaunchActor>,
 }
 
 impl CoreServiceImpl {
@@ -21,11 +22,13 @@ impl CoreServiceImpl {
         registry: Arc<OperationRegistry>,
         secret_store: Arc<dyn SecretStore>,
         demo_mode: bool,
+        launch: Option<crate::minecraft::launch::LaunchActor>,
     ) -> Self {
         Self {
             registry,
             secret_store,
             demo_mode,
+            launch,
         }
     }
 }
@@ -53,12 +56,20 @@ impl CoreService for CoreServiceImpl {
             SecretStoreStrength::DegradedFile => "degraded_file_secret_store".to_string(),
             SecretStoreStrength::Unavailable => "secret_store_unavailable".to_string(),
         };
+        let active_operations = self.registry.active_count();
+        let game_running = self.launch.as_ref().map(|launch| launch.is_running()).unwrap_or(false);
         Ok(Response::new(HealthStatus {
             serving: true,
             version: CORE_VERSION.to_string(),
             secret_store_strength: strength_to_proto(strength),
             busy_operations: self.registry.busy_kinds(),
             degraded_reason,
+            safe_to_stop: active_operations == 0 && !game_running,
+            active_operations,
+            sync_operations: self.registry.busy_count("sync"),
+            launch_operations: self.registry.busy_count("launch"),
+            update_operations: self.registry.busy_count("update"),
+            game_running,
         }))
     }
 }
@@ -74,6 +85,7 @@ mod tests {
             Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
             Arc::new(InMemorySecretStore::default()),
             false,
+            None,
         )
     }
 
@@ -96,6 +108,7 @@ mod tests {
             Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
             Arc::new(InMemorySecretStore::default()),
             true,
+            None,
         );
         let response = demo
             .get_version(Request::new(Empty {}))
@@ -119,5 +132,29 @@ mod tests {
             crate::proto::SecretStoreStrength::Strong as i32
         );
         assert!(response.degraded_reason.is_empty());
+        assert!(response.safe_to_stop, "в покое останавливать безопасно");
+        assert_eq!(response.active_operations, 0);
+    }
+
+    #[tokio::test]
+    async fn health_safe_to_stop_false_while_operation_active() {
+        let registry = Arc::new(OperationRegistry::new(Arc::new(SystemIdGen)));
+        let service = CoreServiceImpl::new(
+            registry.clone(),
+            Arc::new(InMemorySecretStore::default()),
+            false,
+            None,
+        );
+        let op = registry.register("sync");
+        let busy = service.health(Request::new(Empty {})).await.unwrap().into_inner();
+        assert!(!busy.safe_to_stop, "активная операция блокирует безопасный стоп");
+        assert_eq!(busy.active_operations, 1);
+        assert_eq!(busy.sync_operations, 1);
+        assert_eq!(busy.launch_operations, 0);
+
+        registry.finish(&op, "succeeded", None);
+        let idle = service.health(Request::new(Empty {})).await.unwrap().into_inner();
+        assert!(idle.safe_to_stop);
+        assert_eq!(idle.active_operations, 0);
     }
 }

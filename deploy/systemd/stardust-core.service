@@ -1,0 +1,19 @@
+# Референс: ядро как системная служба systemd (независимый sidecar).
+# Установка вручную: cp в ~/.config/systemd/user/ && systemctl --user enable --now stardust-core
+[Unit]
+Description=Stardust Core (local gRPC daemon)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/stardust-core
+Environment=STARDUST_GRPC_ADDR=127.0.0.1:47627
+Restart=on-failure
+RestartSec=10
+# Ядро автономно: смерть родительского процесса/сессии его не убивает;
+# остановка — только SIGTERM/SIGINT (диагноз пишется в data_dir).
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

@@ -37,6 +37,15 @@ impl LaunchActor {
         self.inner.lock().await.snapshot.clone()
     }
 
+    /// Синхронная проверка «игра запущена» для Health/safe_to_stop:
+    /// при контеншне локажа консервативно отвечаем true.
+    pub fn is_running(&self) -> bool {
+        match self.inner.try_lock() {
+            Ok(guard) => guard.snapshot.state == LaunchState::Running,
+            Err(_) => true,
+        }
+    }
+
     pub async fn subscribe_state(&self) -> mpsc::Receiver<LaunchSnapshot> {
         let (tx, rx) = mpsc::channel(64);
         let current = {

@@ -36,6 +36,8 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
             logs: Some(logs.clone()),
         },
     );
+    let shutdown_logs = logs.clone();
+    let shutdown_paths = paths.clone();
     let deps = CoreDeps {
         settings,
         registry,
@@ -69,9 +71,20 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
             tracing::warn!(code = %err.code, "local GC при старте не удался");
         }
     }
-    stardust_core::serve(addr, deps, async {
-        let _ = tokio::signal::ctrl_c().await;
-        tracing::info!("stardust-core останавливается");
+    stardust_core::serve(addr, deps, async move {
+        let signal_name = wait_for_shutdown_signal().await;
+        tracing::info!("stardust-core останавливается ({signal_name})");
+        use stardust_core::ports::clock::Clock as _;
+        stardust_core::diagnostics::last_exit::write_sync(
+            &shutdown_paths.root,
+            &stardust_core::diagnostics::last_exit::LastExitInfo {
+                reason: format!("signal: {signal_name}"),
+                signal: Some(signal_name.to_string()),
+                at_ms: SystemClock.now_ms(),
+                core_version: stardust_core::CORE_VERSION.to_string(),
+                log_tail: stardust_core::diagnostics::last_exit::tail_from_hub(&shutdown_logs, 50),
+            },
+        );
     })
     .await
     .map_err(|err| {
@@ -80,4 +93,22 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
     })?;
 
     Ok(())
+}
+
+/// Только SIGINT/SIGTERM останавливают ядро (SIGHUP игнорируется в
+/// serve — смерть родителя/терминала ядро не убивает).
+async fn wait_for_shutdown_signal() -> &'static str {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => "SIGINT",
+            _ = async { match term.as_mut() { Some(s) => { s.recv().await; }, None => std::future::pending::<()>().await } } => "SIGTERM",
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+        "SIGINT"
+    }
 }

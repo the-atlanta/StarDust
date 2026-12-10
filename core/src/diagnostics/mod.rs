@@ -4,6 +4,7 @@
 //! New — целевое API (`POST /crashes`, `POST /sessions`) по образцу плана.
 
 pub mod bundle;
+pub mod last_exit;
 pub mod queue;
 pub mod server_status;
 pub mod telemetry;

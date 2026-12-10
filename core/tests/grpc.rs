@@ -1589,3 +1589,51 @@ async fn assets_demo_png_and_live_honest_error() {
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn core_survives_parent_exit_and_sighup() {
+    use stardust_core::proto::core_service_client::CoreServiceClient;
+    use std::process::Command as StdCommand;
+
+    let bin = env!("CARGO_BIN_EXE_stardust-core");
+    let dir = temp_dir("survives-parent");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind probe");
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+
+    // Короткоживущий родитель: sh стартует ядро в фоне и сразу умирает;
+    // ядро пересиротевает к init и обязано продолжить отвечать.
+    let script = format!(
+        "STARDUST_DATA_DIR={} STARDUST_GRPC_ADDR=127.0.0.1:{port} {bin} >/dev/null 2>&1 & echo $!",
+        dir.display()
+    );
+    let out = StdCommand::new("sh").arg("-c").arg(&script).output().expect("spawn wrapper");
+    let pid: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().expect("core pid");
+
+    let url = format!("http://127.0.0.1:{port}");
+    let mut healthy = false;
+    for _ in 0..100 {
+        if let Ok(mut client) = CoreServiceClient::connect(url.clone()).await {
+            if let Ok(health) = client.health(Empty {}).await {
+                if health.into_inner().serving {
+                    healthy = true;
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(healthy, "ядро должно отвечать после смерти родителя");
+
+    // SIGHUP (закрытие терминала/родителя) не должен убивать ядро.
+    let _ = StdCommand::new("kill").arg("-HUP").arg(pid.to_string()).status();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut client = CoreServiceClient::connect(url.clone()).await.expect("reconnect after SIGHUP");
+    let health = client.health(Empty {}).await.expect("health после SIGHUP").into_inner();
+    assert!(health.serving, "ядро живо после SIGHUP");
+
+    let _ = StdCommand::new("kill").arg("-TERM").arg(pid.to_string()).status();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
