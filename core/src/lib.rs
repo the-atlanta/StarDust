@@ -47,6 +47,7 @@ use proto::auth_service_server::AuthServiceServer;
 use proto::core_service_server::CoreServiceServer;
 use proto::diagnostics_service_server::DiagnosticsServiceServer;
 use proto::log_service_server::LogServiceServer;
+use proto::achievements_service_server::AchievementsServiceServer;
 use proto::map_service_server::MapServiceServer;
 use proto::minecraft_service_server::MinecraftServiceServer;
 use proto::modpack_service_server::ModpackServiceServer;
@@ -147,6 +148,7 @@ pub async fn serve_with_listener(
                 deps.paths.clone(),
             )))
             .add_service(MapServiceServer::new(demo::map::DemoMapService))
+            .add_service(AchievementsServiceServer::new(demo::achievements::DemoAchievementsService))
             .serve_with_incoming_shutdown(
                 tonic::transport::server::TcpIncoming::from(listener),
                 shutdown,
@@ -192,6 +194,7 @@ pub async fn serve_with_listener(
                 deps.server_api_legacy,
             )))
             .add_service(MapServiceServer::new(MapServiceImpl::new(deps.map.clone())))
+            .add_service(AchievementsServiceServer::new(services::AchievementsServiceImpl))
             .serve_with_incoming_shutdown(
                 tonic::transport::server::TcpIncoming::from(listener),
                 shutdown,

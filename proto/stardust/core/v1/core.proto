@@ -452,6 +452,40 @@ service MapService {
   rpc GetMapEndpoint(GetMapEndpointRequest) returns (MapEndpointResponse);
 }
 
+message GetAchievementsRequest {}
+
+message AchievementItem {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  // Имя SF Symbol для иконки (клиент рендерит; fallback — категория).
+  string icon = 4;
+  bool locked = 5;
+  bool hidden = 6;
+  optional int64 progress_current = 7;
+  optional int64 progress_total = 8;
+  string reward_text = 9;
+  string category = 10;
+  optional string unlocked_at = 11;
+}
+
+enum AchievementsSource {
+  ACHIEVEMENTS_SOURCE_UNSPECIFIED = 0;
+  ACHIEVEMENTS_SOURCE_DEMO = 1;
+  ACHIEVEMENTS_SOURCE_SERVER = 2;
+  ACHIEVEMENTS_SOURCE_UNAVAILABLE = 3;
+}
+
+message AchievementsResponse {
+  repeated AchievementItem items = 1;
+  AchievementsSource source = 2;
+  string unavailable_reason = 3;
+}
+
+service AchievementsService {
+  rpc GetAchievements(GetAchievementsRequest) returns (AchievementsResponse);
+}
+
 // Черновые границы будущих сервисов (ещё не описаны):
 // - AuthService      - вход, сессия, 2FA, профиль, скины
 // - ModpackService   - манифест, синхронизация сборки, профили, конфликты

@@ -4,6 +4,7 @@
 //! `STARDUST_DEMO_MODE=1` (wire читает на старте); в сеть и секреты
 //! demo не ходит никогда.
 
+pub mod achievements;
 pub mod auth;
 pub mod diagnostics;
 pub mod logs;

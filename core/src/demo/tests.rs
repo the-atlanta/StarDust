@@ -131,3 +131,30 @@ async fn demo_diagnostics_snapshot_and_map_disabled() {
     assert!(!endpoint.enabled);
     assert_eq!(endpoint.unavailable_reason, "map.demo_mode");
 }
+
+#[tokio::test]
+async fn demo_achievements_fixture_mix() {
+    use crate::proto::achievements_service_server::AchievementsService as _;
+    use crate::proto::{AchievementsSource, GetAchievementsRequest};
+
+    let service = super::achievements::DemoAchievementsService;
+    let response = service
+        .get_achievements(Request::new(GetAchievementsRequest {}))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(response.source, AchievementsSource::Demo as i32);
+    assert!(response.unavailable_reason.is_empty());
+    assert!(response.items.len() >= 12, "фикстура ~12-16: {}", response.items.len());
+    assert!(response.items.iter().any(|i| i.locked), "есть locked");
+    assert!(response.items.iter().any(|i| i.hidden), "есть hidden");
+    assert!(response.items.iter().any(|i| !i.locked && i.unlocked_at.is_some()), "есть unlocked");
+    assert!(response.items.iter().any(|i| i.progress_total.is_some()), "есть прогресс");
+    assert!(
+        response.items.iter().any(|i| i.reward_text.contains("Элитра")),
+        "элитра в reward_text"
+    );
+    let categories: std::collections::BTreeSet<&str> =
+        response.items.iter().map(|i| i.category.as_str()).collect();
+    assert!(categories.contains("crafting") && categories.contains("end"), "{categories:?}");
+}

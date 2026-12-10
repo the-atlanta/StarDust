@@ -7,7 +7,7 @@ use prost::Message;
 use stardust_core::proto::{
     DiagnosticsSnapshot, ErrorInfo, ErrorKind, LogEntry, LogFilter, LogLevel, LogSource,
     ManifestState, ModChoiceInfo, ModChoicesResponse, OperationSnapshot, PendingCrashInfo,
-    Profile, SessionState, Settings, UpdateInfo as UpdateInfoProto, VersionInfo,
+    AchievementItem, Profile, SessionState, Settings, UpdateInfo as UpdateInfoProto, VersionInfo,
 };
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -221,4 +221,23 @@ fn version_info_demo_mode_roundtrip() {
     };
     let back = VersionInfo::decode(&prod.encode_to_vec()[..]).expect("decode");
     assert_eq!(back.demo_mode, None);
+}
+
+#[test]
+fn achievement_item_roundtrip() {
+    let item = AchievementItem {
+        id: "end/dragon".to_string(),
+        title: "Срази дракона".to_string(),
+        description: "Убить дракона Края".to_string(),
+        icon: "bird".to_string(),
+        locked: true,
+        hidden: true,
+        progress_current: Some(2),
+        progress_total: Some(5),
+        reward_text: "Элитра".to_string(),
+        category: "end".to_string(),
+        unlocked_at: None,
+    };
+    let back = AchievementItem::decode(&item.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back, item);
 }

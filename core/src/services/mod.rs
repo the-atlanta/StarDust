@@ -1,3 +1,4 @@
+pub mod achievements;
 pub mod auth;
 pub mod core;
 pub mod diagnostics;
@@ -9,6 +10,7 @@ pub mod modpack;
 pub mod settings;
 pub mod update;
 
+pub use achievements::AchievementsServiceImpl;
 pub use auth::AuthServiceImpl;
 pub use core::CoreServiceImpl;
 pub use diagnostics::DiagnosticsServiceImpl;

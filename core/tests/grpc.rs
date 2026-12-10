@@ -1496,3 +1496,43 @@ async fn demo_mode_serves_fixtures_over_grpc() {
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn achievements_live_unavailable_and_demo_fixture() {
+    use stardust_core::proto::achievements_service_client::AchievementsServiceClient;
+    use stardust_core::proto::{AchievementsSource, GetAchievementsRequest};
+
+    // Live: честный unavailable, вкладка скрыта до обновления сервера/мода.
+    let (addr, dir, shutdown_tx, server) = start_test_server("achievements-live").await;
+    let url = format!("http://{addr}");
+    let mut client = AchievementsServiceClient::connect(url.clone()).await.expect("achievements client");
+    let live = client
+        .get_achievements(GetAchievementsRequest {})
+        .await
+        .expect("live achievements")
+        .into_inner();
+    assert!(live.items.is_empty());
+    assert_eq!(live.source, AchievementsSource::Unavailable as i32);
+    assert_eq!(live.unavailable_reason, "achievements.server_not_updated");
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Demo: фикстура для дизайна вкладки.
+    let dir = temp_dir("achievements-demo");
+    let mut deps = test_deps(&dir);
+    deps.demo_mode = true;
+    let (addr, shutdown_tx, server) = start_server_with_deps(deps).await;
+    let url = format!("http://{addr}");
+    let mut client = AchievementsServiceClient::connect(url.clone()).await.expect("achievements client");
+    let demo = client
+        .get_achievements(GetAchievementsRequest {})
+        .await
+        .expect("demo achievements")
+        .into_inner();
+    assert_eq!(demo.source, AchievementsSource::Demo as i32);
+    assert!(demo.items.len() >= 12);
+    assert!(demo.items.iter().any(|i| i.hidden));
+    assert!(demo.items.iter().any(|i| i.reward_text.contains("Элитра")));
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
