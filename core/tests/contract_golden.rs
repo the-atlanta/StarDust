@@ -237,6 +237,16 @@ fn achievement_item_roundtrip() {
         reward_text: "Элитра".to_string(),
         category: "end".to_string(),
         unlocked_at: None,
+        frame: "challenge".to_string(),
+        tier: "challenge".to_string(),
+        points: Some(5),
+        color: "dark_purple".to_string(),
+        icon_item: "minecraft:dragon_egg".to_string(),
+        reward_xp: Some(500),
+        reward_items: vec![stardust_core::proto::AchievementRewardItem {
+            id: "minecraft:elytra".to_string(),
+            count: 1,
+        }],
     };
     let back = AchievementItem::decode(&item.encode_to_vec()[..]).expect("decode");
     assert_eq!(back, item);

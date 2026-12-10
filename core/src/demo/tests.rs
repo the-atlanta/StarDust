@@ -133,7 +133,7 @@ async fn demo_diagnostics_snapshot_and_map_disabled() {
 }
 
 #[tokio::test]
-async fn demo_achievements_fixture_mix() {
+async fn demo_achievements_full_dataset() {
     use crate::proto::achievements_service_server::AchievementsService as _;
     use crate::proto::{AchievementsSource, GetAchievementsRequest};
 
@@ -145,16 +145,25 @@ async fn demo_achievements_fixture_mix() {
         .into_inner();
     assert_eq!(response.source, AchievementsSource::Demo as i32);
     assert!(response.unavailable_reason.is_empty());
-    assert!(response.items.len() >= 12, "фикстура ~12-16: {}", response.items.len());
+    assert_eq!(response.items.len(), 1205, "весь датасет blazeandcave");
+    assert!(
+        response.items.iter().all(|i| i.id.starts_with("blazeandcave:")),
+        "только blazeandcave"
+    );
     assert!(response.items.iter().any(|i| i.locked), "есть locked");
     assert!(response.items.iter().any(|i| i.hidden), "есть hidden");
     assert!(response.items.iter().any(|i| !i.locked && i.unlocked_at.is_some()), "есть unlocked");
     assert!(response.items.iter().any(|i| i.progress_total.is_some()), "есть прогресс");
     assert!(
-        response.items.iter().any(|i| i.reward_text.contains("Элитра")),
-        "элитра в reward_text"
+        response.items.iter().any(|i| i.reward_items.iter().any(|r| r.id.contains("elytra"))),
+        "есть reward_items с элитрой"
     );
-    let categories: std::collections::BTreeSet<&str> =
-        response.items.iter().map(|i| i.category.as_str()).collect();
-    assert!(categories.contains("crafting") && categories.contains("end"), "{categories:?}");
+    assert!(
+        response.items.iter().all(|i| !i.tier.is_empty() && !i.color.is_empty() && !i.frame.is_empty()),
+        "tier/color/frame заполнены"
+    );
+    assert!(
+        response.items.iter().any(|i| i.unlocked_at.is_some()),
+        "unlocked_at у unlocked-части"
+    );
 }

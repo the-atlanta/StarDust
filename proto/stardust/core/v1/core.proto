@@ -467,6 +467,18 @@ message AchievementItem {
   string reward_text = 9;
   string category = 10;
   optional string unlocked_at = 11;
+  string frame = 12;
+  string tier = 13;
+  optional int64 points = 14;
+  string color = 15;
+  string icon_item = 16;
+  optional int64 reward_xp = 17;
+  repeated AchievementRewardItem reward_items = 18;
+}
+
+message AchievementRewardItem {
+  string id = 1;
+  int64 count = 2;
 }
 
 enum AchievementsSource {

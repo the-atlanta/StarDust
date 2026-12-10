@@ -1,62 +1,181 @@
-//! Demo AchievementsService: фикстура вкладки достижений для дизайна
-//! (живой сервер/мод ещё не отдают достижения — см. live-стаб в
-//! `services::achievements`).
+//! Demo AchievementsService: весь датасет blazeandcave (1205) из
+//! `achievements_metadata.json` (include_str!, парсинг один раз).
+//! Locked/unlocked в демо детерминированно: FNV-1a(id) % 3 == 0 → unlocked.
 
+use std::sync::OnceLock;
+
+use serde::Deserialize;
 use tonic::{Request, Response, Status};
 
 use crate::proto::achievements_service_server::AchievementsService;
 use crate::proto::{
-    AchievementItem, AchievementsResponse, AchievementsSource, GetAchievementsRequest,
+    AchievementItem, AchievementRewardItem, AchievementsResponse, AchievementsSource,
+    GetAchievementsRequest,
 };
 
 #[derive(Clone, Default)]
 pub struct DemoAchievementsService;
 
-fn item(
-    id: &str,
-    title: &str,
-    description: &str,
-    icon: &str,
-    locked: bool,
-    hidden: bool,
-    progress: Option<(i64, i64)>,
-    reward_text: &str,
-    category: &str,
-    unlocked_at: Option<&str>,
-) -> AchievementItem {
-    AchievementItem {
-        id: id.to_string(),
-        title: title.to_string(),
-        description: description.to_string(),
-        icon: icon.to_string(),
-        locked,
-        hidden,
-        progress_current: progress.map(|(current, _)| current),
-        progress_total: progress.map(|(_, total)| total),
-        reward_text: reward_text.to_string(),
-        category: category.to_string(),
-        unlocked_at: unlocked_at.map(str::to_string),
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawItem {
+    id: String,
+    category: Option<String>,
+    title_ru: Option<String>,
+    description_ru: Option<String>,
+    title_en: Option<String>,
+    description_en: Option<String>,
+    title_key: Option<String>,
+    description_key: Option<String>,
+    frame: Option<String>,
+    tier: Option<String>,
+    icon_item: Option<String>,
+    hidden: Option<bool>,
+    criteria_summary: Option<RawCriteria>,
+    reward_items: Option<Vec<RawReward>>,
+    reward_xp: Option<i64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawCriteria {
+    count: Option<i64>,
+}
+
+#[derive(Debug, Default, Deserialize, Clone)]
+#[serde(default)]
+struct RawReward {
+    id: String,
+    count: i64,
+}
+
+fn fixture() -> &'static Vec<AchievementItem> {
+    static FIXTURE: OnceLock<Vec<AchievementItem>> = OnceLock::new();
+    FIXTURE.get_or_init(|| {
+        let raw: Vec<RawItem> =
+            serde_json::from_str(include_str!("achievements_metadata.json")).unwrap_or_default();
+        raw.iter().map(to_item).collect()
+    })
+}
+
+fn fnv1a(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+fn tier_of(raw: &RawItem) -> String {
+    raw.tier
+        .as_deref()
+        .filter(|t| !t.is_empty())
+        .or(raw.frame.as_deref().filter(|f| !f.is_empty()))
+        .unwrap_or("task")
+        .to_string()
+}
+
+fn points_for_tier(tier: &str) -> i64 {
+    match tier {
+        "goal" => 2,
+        "challenge" => 5,
+        "super_challenge" => 20,
+        "milestone" => 50,
+        "hidden" => 0,
+        "advancement_legend" => 500,
+        _ => 1,
     }
 }
 
-pub fn fixture_items() -> Vec<AchievementItem> {
-    vec![
-        item("story/root", "Аккуратно внутрь", "Съешь что-нибудь", "fork.knife", false, false, None, "+10 XP", "story", Some("2026-11-01T12:00:00Z")),
-        item("story/mine_stone", "Камень по камню", "Добыть камень киркой", "hammer", false, false, None, "+15 XP", "crafting", Some("2026-11-01T12:05:00Z")),
-        item("crafting/table", "Верстак в деле", "Скрафтить верстак", "wrench.and.screwdriver", false, false, None, "+20 XP", "crafting", Some("2026-11-01T12:07:00Z")),
-        item("crafting/pickaxe_iron", "Железный друг", "Сделать железную кирку", "hammer.fill", false, false, None, "+50 XP", "crafting", Some("2026-11-01T12:20:00Z")),
-        item("crafting/diamond", "Блестит!", "Найти алмазы", "diamond", false, false, None, "+200 XP", "crafting", Some("2026-11-01T12:40:00Z")),
-        item("farming/bread", "Хлеб насущный", "Выпечь хлеб", "leaf", false, false, None, "+25 XP", "farming", Some("2026-11-01T13:00:00Z")),
-        item("farming/farm_plot", "Фермер-новичок", "Обработать землю мотыгой", "sprout", true, false, Some((3, 10)), "+40 XP", "farming", None),
-        item("exploration/sail", "Попутный ветер", "Проплыть на лодке 1000 блоков", "sailboat", true, false, Some((420, 1000)), "+80 XP", "exploration", None),
-        item("exploration/village", "Гость деревни", "Найти деревню жителя", "house", false, false, None, "+60 XP", "exploration", Some("2026-11-02T09:00:00Z")),
-        item("nether/enter", "Горячо", "Войти в Незер", "flame", true, false, None, "+150 XP", "nether", None),
-        item("nether/fortress", "Крепость Незера", "Найти крепость незера", "building.columns", true, false, Some((0, 1)), "+300 XP", "nether", None),
-        item("end/enter", "Край света", "Войти в Край", "moon.stars", true, true, None, "+500 XP", "end", None),
-        item("end/dragon", "Срази дракона", "Убить дракона Края", "bird", true, true, None, "Элитра", "end", None),
-        item("end/elytra_flight", "В полёт!", "Пролететь 5000 блоков на элитре", "paperplane", true, true, Some((1200, 5000)), "+1000 XP", "end", None),
-        item("adventure/kill_mob", "Охотник", "Убить 100 враждебных мобов", "sword", true, false, Some((37, 100)), "+120 XP", "adventure", None),
-    ]
+fn color_for_tier(tier: &str) -> &'static str {
+    match tier {
+        "goal" => "#75E1FF",
+        "challenge" => "dark_purple",
+        "super_challenge" => "#FF2A2A",
+        "milestone" => "yellow",
+        "hidden" => "light_purple",
+        "advancement_legend" => "gold",
+        _ => "green",
+    }
+}
+
+fn icon_for_category(category: &str) -> &'static str {
+    match category {
+        "adventure" => "compass",
+        "animal" => "pawprint",
+        "bacap" => "gift",
+        "biomes" => "mountain.2",
+        "building" => "building.columns",
+        "challenges" => "trophy",
+        "enchanting" => "sparkles",
+        "end" => "moon.stars",
+        "farming" => "leaf",
+        "mining" => "hammer",
+        "monsters" => "shield.slash",
+        "nether" => "flame",
+        _ => "star",
+    }
+}
+
+fn pick_text<'a>(ru: &'a Option<String>, en: &'a Option<String>, key: &'a Option<String>, id: &'a str) -> String {
+    ru.as_deref()
+        .filter(|t| !t.is_empty())
+        .or(en.as_deref().filter(|t| !t.is_empty()))
+        .or(key.as_deref().filter(|t| !t.is_empty()))
+        .unwrap_or(id)
+        .to_string()
+}
+
+fn to_item(raw: &RawItem) -> AchievementItem {
+    let hash = fnv1a(&raw.id);
+    let unlocked = hash % 3 == 0;
+    let tier = tier_of(raw);
+    let category = raw.category.clone().unwrap_or_default();
+    let reward_items: Vec<AchievementRewardItem> = raw
+        .reward_items
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| AchievementRewardItem { id: r.id, count: r.count })
+        .collect();
+    let criteria_count = raw.criteria_summary.as_ref().and_then(|c| c.count).filter(|c| *c > 0);
+    let (progress_current, progress_total) = match criteria_count {
+        Some(total) => {
+            let current = if unlocked { total } else { (hash % (total as u64)) as i64 };
+            (Some(current), Some(total))
+        }
+        None => (None, None),
+    };
+    let reward_text = if reward_items.iter().any(|r| r.id.contains("elytra")) {
+        "Элитра".to_string()
+    } else if let Some(xp) = raw.reward_xp.filter(|xp| *xp > 0) {
+        format!("+{xp} XP")
+    } else if let Some(first) = reward_items.first() {
+        first.id.clone()
+    } else {
+        String::new()
+    };
+    AchievementItem {
+        id: raw.id.clone(),
+        title: pick_text(&raw.title_ru, &raw.title_en, &raw.title_key, &raw.id),
+        description: pick_text(&raw.description_ru, &raw.description_en, &raw.description_key, &raw.id),
+        icon: icon_for_category(&category).to_string(),
+        locked: !unlocked,
+        hidden: tier == "hidden" || raw.hidden == Some(true),
+        progress_current,
+        progress_total,
+        reward_text,
+        category,
+        unlocked_at: unlocked.then_some("2026-11-01T12:00:00Z".to_string()),
+        frame: raw.frame.clone().filter(|f| !f.is_empty()).unwrap_or_else(|| "task".to_string()),
+        points: Some(points_for_tier(&tier)),
+        tier: tier.clone(),
+        color: color_for_tier(&tier).to_string(),
+        icon_item: raw.icon_item.clone().unwrap_or_default(),
+        reward_xp: raw.reward_xp,
+        reward_items,
+    }
 }
 
 #[tonic::async_trait]
@@ -66,7 +185,7 @@ impl AchievementsService for DemoAchievementsService {
         _request: Request<GetAchievementsRequest>,
     ) -> Result<Response<AchievementsResponse>, Status> {
         Ok(Response::new(AchievementsResponse {
-            items: fixture_items(),
+            items: fixture().clone(),
             source: AchievementsSource::Demo as i32,
             unavailable_reason: String::new(),
         }))

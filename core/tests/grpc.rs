@@ -1530,9 +1530,12 @@ async fn achievements_live_unavailable_and_demo_fixture() {
         .expect("demo achievements")
         .into_inner();
     assert_eq!(demo.source, AchievementsSource::Demo as i32);
-    assert!(demo.items.len() >= 12);
+    assert_eq!(demo.items.len(), 1205);
     assert!(demo.items.iter().any(|i| i.hidden));
-    assert!(demo.items.iter().any(|i| i.reward_text.contains("Элитра")));
+    assert!(
+        demo.items.iter().any(|i| i.reward_items.iter().any(|r| r.id.contains("elytra"))),
+        "elytra в reward_items"
+    );
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
