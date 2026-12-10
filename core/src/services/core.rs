@@ -13,13 +13,19 @@ use crate::{CORE_VERSION, PROTOCOL_VERSION};
 pub struct CoreServiceImpl {
     registry: Arc<OperationRegistry>,
     secret_store: Arc<dyn SecretStore>,
+    demo_mode: bool,
 }
 
 impl CoreServiceImpl {
-    pub fn new(registry: Arc<OperationRegistry>, secret_store: Arc<dyn SecretStore>) -> Self {
+    pub fn new(
+        registry: Arc<OperationRegistry>,
+        secret_store: Arc<dyn SecretStore>,
+        demo_mode: bool,
+    ) -> Self {
         Self {
             registry,
             secret_store,
+            demo_mode,
         }
     }
 }
@@ -36,6 +42,7 @@ impl CoreService for CoreServiceImpl {
         Ok(Response::new(VersionInfo {
             core: CORE_VERSION.to_string(),
             protocol: PROTOCOL_VERSION.to_string(),
+            demo_mode: Some(self.demo_mode),
         }))
     }
 
@@ -66,6 +73,7 @@ mod tests {
         CoreServiceImpl::new(
             Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
             Arc::new(InMemorySecretStore::default()),
+            false,
         )
     }
 
@@ -79,6 +87,22 @@ mod tests {
 
         assert!(!response.core.is_empty());
         assert!(!response.protocol.is_empty());
+        assert_eq!(response.demo_mode, Some(false));
+    }
+
+    #[tokio::test]
+    async fn get_version_reports_demo_mode_when_enabled() {
+        let demo = CoreServiceImpl::new(
+            Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
+            Arc::new(InMemorySecretStore::default()),
+            true,
+        );
+        let response = demo
+            .get_version(Request::new(Empty {}))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(response.demo_mode, Some(true));
     }
 
     #[tokio::test]

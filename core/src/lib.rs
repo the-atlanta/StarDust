@@ -96,6 +96,9 @@ pub async fn serve_with_listener(
     deps: CoreDeps,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    // Demo-режим: никаких побочных эффектов реального мира на старте —
+    // ни staging-sweep, ни recovery, ни drain в сеть.
+    if !deps.demo_mode {
     if let Err(err) = deps.update.sweep_staging().await {
         tracing::warn!(code = %err.code, "update staging sweep не удался");
     }
@@ -103,7 +106,8 @@ pub async fn serve_with_listener(
     if let Err(err) = deps.launch.recover_on_start(&*deps.secret_store).await {
         tracing::warn!(code = %err.code, "recover_on_start не удался");
     }
-    if matches!(deps.auth.get_session().await, Ok(Some(_))) {
+    }
+    if !deps.demo_mode && matches!(deps.auth.get_session().await, Ok(Some(_))) {
         if let Err(err) = crate::diagnostics::drain_all(
             deps.diagnostics.queues().as_ref(),
             &deps.diagnostics,
@@ -120,6 +124,7 @@ pub async fn serve_with_listener(
             .add_service(CoreServiceServer::new(CoreServiceImpl::new(
                 deps.registry.clone(),
                 deps.secret_store.clone(),
+                deps.demo_mode,
             )))
             .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
                 Arc::new(deps.settings),
@@ -152,6 +157,7 @@ pub async fn serve_with_listener(
             .add_service(CoreServiceServer::new(CoreServiceImpl::new(
                 deps.registry.clone(),
                 deps.secret_store.clone(),
+                deps.demo_mode,
             )))
             .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
                 Arc::new(deps.settings),

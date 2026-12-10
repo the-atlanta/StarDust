@@ -15,6 +15,9 @@ message Empty {}
 message VersionInfo {
   string core = 1;     // версия ядра
   string protocol = 2; // версия контракта
+  // Demo-режим ядра включён (фикстурные данные вместо реальных):
+  // клиент обязан отображать demo-состояние на всех экранах.
+  optional bool demo_mode = 3;
 }
 
 enum SecretStoreStrength {

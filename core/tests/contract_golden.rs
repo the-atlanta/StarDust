@@ -7,7 +7,7 @@ use prost::Message;
 use stardust_core::proto::{
     DiagnosticsSnapshot, ErrorInfo, ErrorKind, LogEntry, LogFilter, LogLevel, LogSource,
     ManifestState, ModChoiceInfo, ModChoicesResponse, OperationSnapshot, PendingCrashInfo,
-    Profile, SessionState, Settings, UpdateInfo as UpdateInfoProto,
+    Profile, SessionState, Settings, UpdateInfo as UpdateInfoProto, VersionInfo,
 };
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -202,4 +202,23 @@ fn operation_snapshot_progress_bytes_roundtrip() {
     assert_eq!(back.downloaded_bytes, Some(512));
     assert_eq!(back.total_bytes, Some(1024));
     assert_eq!(back.eta_secs, Some(3));
+}
+
+#[test]
+fn version_info_demo_mode_roundtrip() {
+    let demo = VersionInfo {
+        core: "0.1.0".to_string(),
+        protocol: "1".to_string(),
+        demo_mode: Some(true),
+    };
+    let back = VersionInfo::decode(&demo.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back.demo_mode, Some(true));
+
+    let prod = VersionInfo {
+        core: "0.1.0".to_string(),
+        protocol: "1".to_string(),
+        demo_mode: None,
+    };
+    let back = VersionInfo::decode(&prod.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back.demo_mode, None);
 }

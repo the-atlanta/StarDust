@@ -1460,8 +1460,14 @@ async fn demo_mode_serves_fixtures_over_grpc() {
     let dir = temp_dir("demo-mode");
     let mut deps = test_deps(&dir);
     deps.demo_mode = true;
+    // Недостижимый апстрим: demo обязан работать полностью локально.
+    deps.server_url = "http://127.0.0.1:9".to_string();
     let (addr, shutdown_tx, server) = start_server_with_deps(deps).await;
     let url = format!("http://{addr}");
+
+    let mut core = CoreServiceClient::connect(url.clone()).await.expect("core client");
+    let version = core.get_version(Empty {}).await.expect("get_version").into_inner();
+    assert_eq!(version.demo_mode, Some(true), "GetVersion обязан показывать demo");
 
     let mut auth = AuthServiceClient::connect(url.clone()).await.expect("auth client");
     let session = auth.get_session(Empty {}).await.expect("demo session").into_inner();
