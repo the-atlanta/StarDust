@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use tokio::sync::mpsc;
 
@@ -22,6 +23,9 @@ pub struct OperationSnapshotDomain {
     pub seq: u64,
     pub error: Option<DomainError>,
     pub warnings: Vec<String>,
+    pub downloaded_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+    pub eta_secs: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -30,6 +34,8 @@ struct OperationRecord {
     events: VecDeque<OperationSnapshotDomain>,
     subscribers: Vec<mpsc::Sender<OperationSnapshotDomain>>,
     finished: bool,
+    rate_ema_bps: Option<f64>,
+    last_bytes_at: Option<Instant>,
 }
 
 impl OperationRecord {
@@ -68,12 +74,17 @@ impl OperationRegistry {
             seq: 0,
             error: None,
             warnings: Vec::new(),
+            downloaded_bytes: None,
+            total_bytes: None,
+            eta_secs: None,
         };
         let mut record = OperationRecord {
             snapshot,
             events: VecDeque::new(),
             subscribers: Vec::new(),
             finished: false,
+            rate_ema_bps: None,
+            last_bytes_at: None,
         };
         record.events.push_back(record.snapshot.clone());
         self.inner
@@ -84,6 +95,20 @@ impl OperationRegistry {
     }
 
     pub fn set_phase(&self, operation_id: &str, phase: &str, progress: f64) {
+        self.set_progress(operation_id, phase, progress, None, None);
+    }
+
+    /// Прогресс с байтами: `downloaded`/`total` обновляют snapshot и
+    /// оценку ETA (EMA скорости по выборкам внутри операции; пока
+    /// выборок недостаточно — `eta_secs` остаётся `None`).
+    pub fn set_progress(
+        &self,
+        operation_id: &str,
+        phase: &str,
+        progress: f64,
+        downloaded: Option<u64>,
+        total: Option<u64>,
+    ) {
         let mut inner = self.inner.lock().expect("OperationRegistry mutex отравлен");
         if let Some(record) = inner.get_mut(operation_id) {
             if record.finished {
@@ -92,6 +117,32 @@ impl OperationRegistry {
             let clamped = progress.clamp(0.0, 1.0);
             record.snapshot.progress = clamped.max(record.snapshot.progress);
             record.snapshot.phase = phase.to_string();
+            if let Some(total) = total {
+                record.snapshot.total_bytes = Some(total);
+            }
+            if let Some(dl) = downloaded {
+                let prev = record.snapshot.downloaded_bytes;
+                let now = Instant::now();
+                if let (Some(at), Some(prev_dl)) = (record.last_bytes_at, prev) {
+                    let dt = now.duration_since(at).as_secs_f64();
+                    if dt >= 0.05 && dl >= prev_dl {
+                        let inst_rate = (dl - prev_dl) as f64 / dt;
+                        record.rate_ema_bps = Some(match record.rate_ema_bps {
+                            Some(rate) => 0.7 * rate + 0.3 * inst_rate,
+                            None => inst_rate,
+                        });
+                    }
+                }
+                record.last_bytes_at = Some(now);
+                record.snapshot.downloaded_bytes = Some(dl);
+                record.snapshot.eta_secs = match (record.snapshot.total_bytes, record.rate_ema_bps) {
+                    (Some(total), _) if total > 0 && dl >= total => Some(0),
+                    (Some(total), Some(rate)) if rate > 0.0 && total > dl => {
+                        Some(((total - dl) as f64 / rate) as i64)
+                    }
+                    _ => None,
+                };
+            }
             record.snapshot.seq += 1;
             record.push_event();
         }
@@ -125,6 +176,9 @@ impl OperationRegistry {
             });
             if record.snapshot.error.is_none() {
                 record.snapshot.progress = 1.0;
+                if record.snapshot.downloaded_bytes.is_some() {
+                    record.snapshot.eta_secs = Some(0);
+                }
             }
             record.snapshot.seq += 1;
             record.finished = true;
@@ -186,78 +240,10 @@ impl OperationRegistry {
     }
 }
 
-/// Взвешенный прогресс по фазам: монотонно, clamp `0.0..=1.0`,
-/// сумма весов нормируется.
-#[derive(Debug, Clone)]
-pub struct WeightedProgress {
-    weights: Vec<u32>,
-    total: u32,
-    last: f64,
-}
 
-impl WeightedProgress {
-    pub fn new(weights: &[u32]) -> Self {
-        Self {
-            weights: weights.to_vec(),
-            total: weights.iter().sum(),
-            last: 0.0,
-        }
-    }
+mod progress;
 
-    pub fn advance_to(&mut self, phase_index: usize) -> f64 {
-        let value = if self.weights.is_empty() {
-            1.0
-        } else if phase_index >= self.weights.len() {
-            1.0
-        } else if self.total == 0 {
-            ((phase_index + 1) as f64 / self.weights.len() as f64).clamp(0.0, 1.0)
-        } else {
-            let cum: u32 = self.weights[..=phase_index].iter().sum();
-            (cum as f64 / self.total as f64).clamp(0.0, 1.0)
-        };
-        let value = value.max(self.last);
-        self.last = value;
-        value
-    }
-}
+pub use progress::WeightedProgress;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ports::idgen::DeterministicIdGen;
-
-    #[test]
-    fn weighted_progress_is_monotonic_and_clamped() {
-        let mut progress = WeightedProgress::new(&[1, 3, 6]);
-        assert!((progress.advance_to(0) - 0.1).abs() < 1e-9);
-        assert!((progress.advance_to(1) - 0.4).abs() < 1e-9);
-        // Назад не идём.
-        assert!((progress.advance_to(0) - 0.4).abs() < 1e-9);
-        assert_eq!(progress.advance_to(2), 1.0);
-        assert_eq!(progress.advance_to(99), 1.0);
-    }
-
-    #[tokio::test]
-    async fn registry_replays_and_reports_busy() {
-        let registry = OperationRegistry::new(Arc::new(DeterministicIdGen::new(7)));
-        let op = registry.register("auth-login");
-        assert_eq!(registry.busy_kinds(), vec!["auth-login".to_string()]);
-        registry.set_phase(&op, "auth.polling", 0.25);
-        registry.set_phase(&op, "auth.polling", 0.1); // монотонность
-        let snap = registry.snapshot(&op).unwrap();
-        assert_eq!(snap.progress, 0.25);
-
-        let mut rx = registry.subscribe(&op, 0).unwrap();
-        assert_eq!(rx.recv().await.unwrap().seq, 0);
-        assert_eq!(rx.recv().await.unwrap().phase, "auth.polling");
-        assert_eq!(rx.recv().await.unwrap().seq, 2);
-
-        registry.finish(&op, "succeeded", None);
-        let last = rx.recv().await.unwrap();
-        assert_eq!(last.state, "succeeded");
-        assert_eq!(last.progress, 1.0);
-        assert!(registry.busy_kinds().is_empty());
-
-        assert!(registry.subscribe("missing", 0).is_err());
-    }
-}
+mod tests;

@@ -88,6 +88,9 @@ pub fn snapshot_to_proto(snapshot: &OperationSnapshotDomain) -> OperationSnapsho
         seq: snapshot.seq,
         error: snapshot.error.as_ref().map(to_proto),
         warnings: snapshot.warnings.clone(),
+        downloaded_bytes: snapshot.downloaded_bytes,
+        total_bytes: snapshot.total_bytes,
+        eta_secs: snapshot.eta_secs,
     }
 }
 

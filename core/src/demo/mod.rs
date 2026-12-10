@@ -36,7 +36,11 @@ pub fn start_demo_operation(registry: &Arc<OperationRegistry>, kind: &str, done_
     let reg = registry.clone();
     let op = operation_id.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        // Фикстурный прогресс с байтами/ETA для клиентских превью:
+        // две выборки дают EMA-скорость в реестре → eta_secs появится.
+        reg.set_progress(&op, done_phase, 0.5, Some(256), Some(1024));
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        reg.set_progress(&op, done_phase, 1.0, Some(1024), Some(1024));
         reg.finish(&op, "succeeded", None);
     });
     operation_id

@@ -73,6 +73,13 @@ message OperationSnapshot {
   uint64 seq = 5;
   optional ErrorInfo error = 6;
   repeated string warnings = 7;
+  // Байты прогресса (downloader/sync): отсутствуют, когда объём
+  // неизвестен или операция не качает.
+  optional uint64 downloaded_bytes = 8;
+  optional uint64 total_bytes = 9;
+  // Оценка оставшегося времени ядром (скользящая скорость по операции);
+  // отсутствует, пока данных недостаточно для честной оценки.
+  optional int64 eta_secs = 10;
 }
 
 message SubscribeOperationRequest {

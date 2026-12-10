@@ -131,7 +131,13 @@ impl SyncExecutor {
                     } else {
                         1.0
                     };
-                    registry.set_phase(&op_for_progress, "sync.downloading", 0.2 + 0.45 * frac);
+                    registry.set_progress(
+                        &op_for_progress,
+                        "sync.downloading",
+                        0.2 + 0.45 * frac,
+                        Some(done.min(total_bytes.max(done))),
+                        (total_bytes > 0).then_some(total_bytes),
+                    );
                 };
                 let spec = DownloadSpec {
                     url: url.clone(),

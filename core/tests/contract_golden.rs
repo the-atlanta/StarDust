@@ -176,6 +176,30 @@ fn operation_snapshot_matches_golden() {
         seq: 7,
         error: None,
         warnings: vec![],
+        downloaded_bytes: None,
+        total_bytes: None,
+        eta_secs: None,
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("operation_snapshot"));
+}
+
+#[test]
+fn operation_snapshot_progress_bytes_roundtrip() {
+    let decoded = OperationSnapshot {
+        operation_id: "op-2".to_string(),
+        state: "running".to_string(),
+        phase: "sync.downloading".to_string(),
+        progress: 0.45,
+        seq: 42,
+        error: None,
+        warnings: vec![],
+        downloaded_bytes: Some(512),
+        total_bytes: Some(1024),
+        eta_secs: Some(3),
+    };
+    let bytes = decoded.encode_to_vec();
+    let back = OperationSnapshot::decode(&bytes[..]).expect("decode");
+    assert_eq!(back.downloaded_bytes, Some(512));
+    assert_eq!(back.total_bytes, Some(1024));
+    assert_eq!(back.eta_secs, Some(3));
 }
