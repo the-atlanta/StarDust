@@ -25,6 +25,20 @@ impl BackendClient {
 
     /// Клон с расширенным allowlist (Task 3b: `manifest.cdn_hosts`
     /// добавляются на каждую загрузку, базовая политика не мутируется).
+    /// Клон с полностью заменённым allowlist хостов (тот же транспорт и
+    /// резолвер; `allow_private_dev` сохраняется). Нужен прокси карты:
+    /// апстрим-хост известен только из настроек в рантайме.
+    pub fn with_hosts_replaced(&self, hosts: Vec<String>) -> Arc<Self> {
+        Arc::new(Self::new(
+            self.transport.clone(),
+            AllowlistPolicy {
+                allowed_hosts: hosts,
+                allow_private_dev: self.policy.allow_private_dev,
+            },
+            self.resolver.clone(),
+        ))
+    }
+
     pub fn with_extra_hosts(&self, hosts: &[String]) -> Arc<Self> {
         Arc::new(Self::new(
             self.transport.clone(),

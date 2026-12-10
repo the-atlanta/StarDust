@@ -365,6 +365,25 @@ message DiagnosticsSnapshot {
   uint64 pending_sessions = 2;
   uint64 telemetry_queue = 3;
   uint64 degraded_secret_events = 4;
+  optional ServerStatusInfo server_status = 5;
+}
+
+// Серверный статус, измеряемый ядром (Legacy: GET /public/server-status
+// через BackendClient; ping_ms — round-trip этого запроса в ядре).
+// Каждое поле индивидуально опционально: нет данных / 403 / оффлайн —
+// поле отсутствует, клиент показывает прочерк честно.
+message ServerStatusInfo {
+  optional int64 ping_ms = 1;
+  optional bool online = 2;
+  optional int32 players_online = 3;
+  optional int32 players_max = 4;
+  optional double tps = 5;
+  optional double mspt = 6;
+  optional int64 last_update_secs = 7;
+  repeated string player_names = 8;
+  // Короткий код причины отсутствия данных (напр. "server_status.unavailable",
+  // "server_status.unsupported_mode"); пусто — данные свежие.
+  string unavailable_reason = 9;
 }
 
 message PendingCrashesResponse {
@@ -405,6 +424,22 @@ service UpdateService {
   rpc StartUpdate(Empty) returns (OperationStarted);
   rpc RollbackUpdate(Empty) returns (Empty);
   rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+}
+
+message GetMapEndpointRequest {}
+
+message MapEndpointResponse {
+  bool enabled = 1;
+  // Полный локальный URL прокси ядра вида http://127.0.0.1:<port>/map/
+  // (пусто при enabled=false). Апстрим-хост клиенту не отдаётся.
+  string proxy_url = 2;
+  // Короткий код причины отключения (напр. "map.upstream_not_configured");
+  // пусто при enabled=true.
+  string unavailable_reason = 3;
+}
+
+service MapService {
+  rpc GetMapEndpoint(GetMapEndpointRequest) returns (MapEndpointResponse);
 }
 
 // Черновые границы будущих сервисов (ещё не описаны):

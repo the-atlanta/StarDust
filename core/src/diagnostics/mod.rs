@@ -5,6 +5,7 @@
 
 pub mod bundle;
 pub mod queue;
+pub mod server_status;
 pub mod telemetry;
 
 use std::collections::BTreeMap;

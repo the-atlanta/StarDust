@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use tonic::{Request, Response, Status};
 
+use crate::backend::BackendClient;
 use crate::diagnostics::queue::{PendingQueues, PendingState};
+use crate::diagnostics::server_status::{fetch_server_status, ServerStatusInfo as DomainServerStatus};
 use crate::diagnostics::telemetry::TelemetryUploader;
 use crate::diagnostics::CrashCollector;
 use crate::paths::DataPaths;
@@ -12,7 +14,7 @@ use crate::ports::secret::{SecretStore, SecretStoreStrength};
 use crate::proto::diagnostics_service_server::DiagnosticsService;
 use crate::proto::{
     CrashHistoryResponse, DiagnosticsSnapshot, DrainReportInfo, Empty, PendingCrashInfo,
-    PendingCrashesResponse, SupportBundleInfo,
+    PendingCrashesResponse, ServerStatusInfo, SupportBundleInfo,
 };
 use crate::services::error_map::domain_to_status;
 
@@ -23,6 +25,9 @@ pub struct DiagnosticsServiceImpl {
     telemetry: Arc<TelemetryUploader>,
     paths: DataPaths,
     secret_store: Arc<dyn SecretStore>,
+    backend: Arc<BackendClient>,
+    server_base_url: String,
+    server_api_legacy: bool,
 }
 
 impl DiagnosticsServiceImpl {
@@ -32,8 +37,36 @@ impl DiagnosticsServiceImpl {
         telemetry: Arc<TelemetryUploader>,
         paths: DataPaths,
         secret_store: Arc<dyn SecretStore>,
+        backend: Arc<BackendClient>,
+        server_base_url: String,
+        server_api_legacy: bool,
     ) -> Self {
-        Self { queues, collector, telemetry, paths, secret_store }
+        Self {
+            queues,
+            collector,
+            telemetry,
+            paths,
+            secret_store,
+            backend,
+            server_base_url,
+            server_api_legacy,
+        }
+    }
+
+    async fn server_status(&self) -> ServerStatusInfo {
+        let domain: DomainServerStatus =
+            fetch_server_status(&self.backend, &self.server_base_url, self.server_api_legacy).await;
+        ServerStatusInfo {
+            ping_ms: domain.ping_ms,
+            online: domain.online,
+            players_online: domain.players_online,
+            players_max: domain.players_max,
+            tps: domain.tps,
+            mspt: domain.mspt,
+            last_update_secs: domain.last_update_secs,
+            player_names: domain.player_names,
+            unavailable_reason: domain.unavailable_reason,
+        }
     }
 
     async fn counts(&self) -> Result<(u64, u64, u64), Status> {
@@ -146,6 +179,7 @@ impl DiagnosticsService for DiagnosticsServiceImpl {
             pending_sessions,
             telemetry_queue,
             degraded_secret_events,
+            server_status: Some(self.server_status().await),
         }))
     }
 }

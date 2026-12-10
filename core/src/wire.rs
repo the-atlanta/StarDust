@@ -33,6 +33,7 @@ pub(super) struct BuiltCore {
     pub(super) diagnostics: Arc<stardust_core::diagnostics::CrashCollector>,
     pub(super) server_url: String,
     pub(super) server_api_legacy: bool,
+    pub(super) map: Arc<stardust_core::map::MapProxy>,
 }
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -54,6 +55,8 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
     let fs: Arc<dyn FileSystem> = Arc::new(RealFileSystem::new());
     let settings = SettingsActor::spawn(fs.clone(), paths.settings());
     let registry = Arc::new(OperationRegistry::new(Arc::new(SystemIdGen)));
+    // Карта: локальный прокси стартует после создания backend (ниже). Место
+    // под переменную — `map` собирается после `backend`.
     // macOS: Keychain, иначе (и при ошибке инициализации) — degraded-файл 0600.
     let secret_store = secret_store_for_platform(fs.clone(), &paths);
     let logs = Arc::new(LogHub::new(
@@ -91,6 +94,8 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
         },
         Arc::new(SystemDnsResolver),
     ));
+    // Локальный прокси карты: поднимается вместе с ядром на loopback.
+    let map = stardust_core::map::MapProxy::new(backend.clone(), settings.clone());
     let api = if config.server_api_legacy {
         AuthApi::legacy_with_base_url(backend.clone(), config.server_url.clone())
     } else {
@@ -280,5 +285,6 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
         diagnostics,
         server_url: config.server_url.clone(),
         server_api_legacy: config.server_api_legacy,
+        map,
     })
 }

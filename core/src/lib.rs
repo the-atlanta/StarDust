@@ -12,6 +12,7 @@ pub mod gc;
 pub mod java;
 pub mod loaders;
 pub mod logs;
+pub mod map;
 pub mod minecraft;
 pub mod modpack;
 pub mod modrinth;
@@ -45,13 +46,14 @@ use proto::auth_service_server::AuthServiceServer;
 use proto::core_service_server::CoreServiceServer;
 use proto::diagnostics_service_server::DiagnosticsServiceServer;
 use proto::log_service_server::LogServiceServer;
+use proto::map_service_server::MapServiceServer;
 use proto::minecraft_service_server::MinecraftServiceServer;
 use proto::modpack_service_server::ModpackServiceServer;
 use proto::settings_service_server::SettingsServiceServer;
 use proto::update_service_server::UpdateServiceServer;
 use services::{
-    AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LogServiceImpl, MinecraftServiceImpl,
-    ModpackServiceImpl, SettingsServiceImpl, UpdateServiceImpl,
+    AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LogServiceImpl, MapServiceImpl,
+    MinecraftServiceImpl, ModpackServiceImpl, SettingsServiceImpl, UpdateServiceImpl,
 };
 
 /// Версия ядра из Cargo.
@@ -74,6 +76,10 @@ pub struct CoreDeps {
     pub diagnostics: Arc<CrashCollector>,
     pub update: crate::update::actor::UpdateActor,
     pub paths: crate::paths::DataPaths,
+    pub map: Arc<crate::map::MapProxy>,
+    pub backend: Arc<backend::BackendClient>,
+    pub server_url: String,
+    pub server_api_legacy: bool,
 }
 
 /// Поднимает gRPC-сервер ядра на готовом листенере и работает до `shutdown`.
@@ -137,7 +143,11 @@ pub async fn serve_with_listener(
             deps.diagnostics.telemetry().clone(),
             deps.paths.clone(),
             deps.secret_store.clone(),
+            deps.backend.clone(),
+            deps.server_url.clone(),
+            deps.server_api_legacy,
         )))
+        .add_service(MapServiceServer::new(MapServiceImpl::new(deps.map.clone())))
         .serve_with_incoming_shutdown(
             tonic::transport::server::TcpIncoming::from(listener),
             shutdown,

@@ -33,6 +33,7 @@ fn apply_model(current: Settings, patch: &SettingsPatchDomain) -> Settings {
         jvm_preset: patch.jvm_preset.clone().unwrap_or(current.jvm_preset),
         jvm_custom_args: patch.jvm_custom_args.clone().unwrap_or(current.jvm_custom_args),
         update_channel: patch.update_channel.clone().unwrap_or(current.update_channel),
+        map_url: patch.map_url.clone().or(current.map_url.clone()),
     }
 }
 
@@ -78,6 +79,7 @@ fn patch_strategy() -> impl Strategy<Value = SettingsPatchDomain> {
             jvm_preset: None,
             jvm_custom_args: None,
             update_channel: None,
+            map_url: None,
         })
 }
 

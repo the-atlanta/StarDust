@@ -149,6 +149,7 @@ fn diagnostics_snapshot_matches_golden() {
         pending_sessions: 1,
         telemetry_queue: 5,
         degraded_secret_events: 1,
+        server_status: None,
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("diagnostics_snapshot"));
 }

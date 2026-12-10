@@ -328,6 +328,18 @@ fn test_update(
     })
 }
 
+
+fn test_backend_for_map() -> Arc<BackendClient> {
+    Arc::new(BackendClient::new(
+        Arc::new(FakeHttpClient::new()),
+        AllowlistPolicy {
+            allowed_hosts: vec!["127.0.0.1".to_string()],
+            allow_private_dev: true,
+        },
+        Arc::new(FakeDnsResolver::new()),
+    ))
+}
+
 fn test_deps(dir: &PathBuf) -> CoreDeps {
     let paths = DataPaths::new(dir.clone());
     let fs: Arc<dyn FileSystem> = Arc::new(RealFileSystem::new());
@@ -350,8 +362,13 @@ fn test_deps(dir: &PathBuf) -> CoreDeps {
         FakeHttpClient::new(),
     );
     let modpack = test_modpack(fs.clone(), &paths, &auth, FakeHttpClient::new(), registry.clone());
+    let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     CoreDeps {
-        settings: SettingsActor::spawn(fs.clone(), paths.settings()),
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store,
         logs: hub,
@@ -501,8 +518,13 @@ async fn subscribe_replays_from_cursor() {
         hub.clone(),
         FakeHttpClient::new(),
     );
+    let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     let deps = CoreDeps {
-        settings: SettingsActor::spawn(fs.clone(), paths.settings()),
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -598,8 +620,13 @@ async fn readonly_data_dir_fallback_is_visible_in_logs() {
         hub.clone(),
         FakeHttpClient::new(),
     );
+    let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     let deps = CoreDeps {
-        settings: SettingsActor::spawn(fs.clone(), paths.settings()),
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -710,8 +737,13 @@ async fn auth_login_operation_over_grpc() {
         hub.clone(),
         fake.clone(),
     );
+    let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     let deps = CoreDeps {
-        settings: SettingsActor::spawn(fs.clone(), paths.settings()),
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -826,8 +858,13 @@ async fn modpack_manifest_and_choices_over_grpc() {
         hub.clone(),
         fake.clone(),
     );
+    let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     let deps = CoreDeps {
-        settings: SettingsActor::spawn(fs.clone(), paths.settings()),
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -1010,8 +1047,13 @@ async fn sync_now_over_grpc_with_fakes() {
         hub.clone(),
         fake.clone(),
     );
+    let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     let deps = CoreDeps {
-        settings: SettingsActor::spawn(fs.clone(), paths.settings()),
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -1235,7 +1277,11 @@ async fn crash_flow_over_grpc_with_fakes() {
     });
     let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
     let deps = CoreDeps {
-        settings: settings_actor,
+        settings: settings_actor.clone(),
+        map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
+        backend: test_backend_for_map(),
+        server_url: "http://127.0.0.1:8080".to_string(),
+        server_api_legacy: true,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -1349,6 +1395,49 @@ async fn crash_flow_over_grpc_with_fakes() {
         .expect("list after retry")
         .into_inner();
     assert!(after.crashes.is_empty(), "после доставки pending пуст");
+
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn map_endpoint_and_diagnostics_snapshot_over_grpc() {
+    use stardust_core::proto::diagnostics_service_client::DiagnosticsServiceClient;
+    use stardust_core::proto::map_service_client::MapServiceClient;
+    use stardust_core::proto::GetMapEndpointRequest;
+
+    let (addr, dir, shutdown_tx, server) = start_test_server("map-endpoint").await;
+    let url = format!("http://{addr}");
+
+    let mut map = MapServiceClient::connect(url.clone())
+        .await
+        .expect("map client");
+    let endpoint = map
+        .get_map_endpoint(GetMapEndpointRequest {})
+        .await
+        .expect("get_map_endpoint")
+        .into_inner();
+    assert!(endpoint.enabled, "карта по умолчанию включена: {endpoint:?}");
+    assert!(
+        endpoint.proxy_url.starts_with("http://127.0.0.1:") && endpoint.proxy_url.ends_with("/map/"),
+        "proxy_url локальный: {}",
+        endpoint.proxy_url
+    );
+    assert!(endpoint.unavailable_reason.is_empty());
+
+    let mut diagnostics = DiagnosticsServiceClient::connect(url.clone())
+        .await
+        .expect("diagnostics client");
+    let snapshot = diagnostics
+        .get_diagnostics_snapshot(Empty {})
+        .await
+        .expect("snapshot")
+        .into_inner();
+    let status = snapshot.server_status.expect("server_status присутствует");
+    // Fake-апстрим пуст (нет маршрута /public/server-status) — честный
+    // unavailable без фейкового ping.
+    assert_eq!(status.unavailable_reason, "server_status.unavailable");
+    assert_eq!(status.ping_ms, None);
 
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);

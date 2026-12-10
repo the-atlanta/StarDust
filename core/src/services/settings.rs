@@ -52,6 +52,8 @@ fn to_domain_patch(patch: SettingsPatch) -> SettingsPatchDomain {
         } else {
             Some(patch.jvm_custom_args)
         },
+        // В proto Settings поля карты пока нет — только конфиг ядра.
+        map_url: None,
     }
 }
 

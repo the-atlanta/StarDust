@@ -33,6 +33,10 @@ pub struct Settings {
     pub jvm_preset: String,
     pub jvm_custom_args: Vec<String>,
     pub update_channel: String,
+    /// Апстрим веб-карты (только ядро знает; клиент ходит в локальный
+    /// прокси карты). `None` — дефолт ядра (`map::DEFAULT_MAP_URL`),
+    /// `Some("")` — карта отключена.
+    pub map_url: Option<String>,
 }
 
 impl Default for Settings {
@@ -47,6 +51,7 @@ impl Default for Settings {
             jvm_preset: "balanced".to_string(),
             jvm_custom_args: Vec::new(),
             update_channel: "stable".to_string(),
+            map_url: None,
         }
     }
 }
@@ -62,6 +67,7 @@ pub struct SettingsPatchDomain {
     pub jvm_preset: Option<String>,
     pub jvm_custom_args: Option<Vec<String>>,
     pub update_channel: Option<String>,
+    pub map_url: Option<String>,
 }
 
 /// Envelope файла: `schema` позволяет будущим слайсам расширять формат,
@@ -121,6 +127,7 @@ fn apply_patch(current: Settings, patch: &SettingsPatchDomain) -> Settings {
         jvm_preset: patch.jvm_preset.clone().unwrap_or(current.jvm_preset),
         jvm_custom_args: patch.jvm_custom_args.clone().unwrap_or(current.jvm_custom_args),
         update_channel: patch.update_channel.clone().unwrap_or(current.update_channel),
+        map_url: patch.map_url.clone().or(current.map_url),
     }
 }
 
