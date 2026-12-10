@@ -34,6 +34,7 @@ pub(super) struct BuiltCore {
     pub(super) server_url: String,
     pub(super) server_api_legacy: bool,
     pub(super) map: Arc<stardust_core::map::MapProxy>,
+    pub(super) demo_mode: bool,
 }
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -286,5 +287,6 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
         server_url: config.server_url.clone(),
         server_api_legacy: config.server_api_legacy,
         map,
+        demo_mode: matches!(std::env::var("STARDUST_DEMO_MODE").as_deref(), Ok("1") | Ok("true")),
     })
 }

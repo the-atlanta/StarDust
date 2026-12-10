@@ -10,7 +10,7 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
     let BuiltCore {
         addr, backend, fs, paths, runner, registry, pool, local_store, settings, logs,
         secret_store, auth, modpack, launch, java_resolver, diagnostics, server_url,
-        server_api_legacy, map,
+        server_api_legacy, map, demo_mode,
     } = built;
     let update = stardust_core::update::actor::UpdateActor::spawn(
         stardust_core::update::actor::UpdateDeps {
@@ -52,6 +52,7 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
         backend,
         server_url,
         server_api_legacy,
+        demo_mode,
     };
     match stardust_core::gc::run_local_gc(fs.clone(), &paths, &*local_store, &SystemClock).await {
         Ok(report) => {

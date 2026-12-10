@@ -369,6 +369,7 @@ fn test_deps(dir: &PathBuf) -> CoreDeps {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store,
         logs: hub,
@@ -525,6 +526,7 @@ async fn subscribe_replays_from_cursor() {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -627,6 +629,7 @@ async fn readonly_data_dir_fallback_is_visible_in_logs() {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -744,6 +747,7 @@ async fn auth_login_operation_over_grpc() {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -865,6 +869,7 @@ async fn modpack_manifest_and_choices_over_grpc() {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -1054,6 +1059,7 @@ async fn sync_now_over_grpc_with_fakes() {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -1282,6 +1288,7 @@ async fn crash_flow_over_grpc_with_fakes() {
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
+        demo_mode: false,
         registry: registry.clone(),
         secret_store: secret_store.clone(),
         auth: auth.clone(),
@@ -1438,6 +1445,47 @@ async fn map_endpoint_and_diagnostics_snapshot_over_grpc() {
     // unavailable без фейкового ping.
     assert_eq!(status.unavailable_reason, "server_status.unavailable");
     assert_eq!(status.ping_ms, None);
+
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn demo_mode_serves_fixtures_over_grpc() {
+    use stardust_core::proto::auth_service_client::AuthServiceClient;
+    use stardust_core::proto::diagnostics_service_client::DiagnosticsServiceClient;
+    use stardust_core::proto::map_service_client::MapServiceClient;
+    use stardust_core::proto::GetMapEndpointRequest;
+
+    let dir = temp_dir("demo-mode");
+    let mut deps = test_deps(&dir);
+    deps.demo_mode = true;
+    let (addr, shutdown_tx, server) = start_server_with_deps(deps).await;
+    let url = format!("http://{addr}");
+
+    let mut auth = AuthServiceClient::connect(url.clone()).await.expect("auth client");
+    let session = auth.get_session(Empty {}).await.expect("demo session").into_inner();
+    assert!(session.authenticated);
+    assert_eq!(session.profile.expect("demo profile").username, "DemoPlayer");
+
+    let mut map = MapServiceClient::connect(url.clone()).await.expect("map client");
+    let endpoint = map
+        .get_map_endpoint(GetMapEndpointRequest {})
+        .await
+        .expect("demo map endpoint")
+        .into_inner();
+    assert!(!endpoint.enabled);
+    assert_eq!(endpoint.unavailable_reason, "map.demo_mode");
+
+    let mut diagnostics = DiagnosticsServiceClient::connect(url.clone())
+        .await
+        .expect("diagnostics client");
+    let snapshot = diagnostics
+        .get_diagnostics_snapshot(Empty {})
+        .await
+        .expect("demo snapshot")
+        .into_inner();
+    assert_eq!(snapshot.server_status.expect("demo status").ping_ms, Some(42));
 
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);

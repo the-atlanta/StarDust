@@ -5,6 +5,7 @@
 pub mod auth;
 pub mod backend;
 pub mod config;
+pub mod demo;
 pub mod diagnostics;
 pub mod downloader;
 pub mod error;
@@ -80,6 +81,9 @@ pub struct CoreDeps {
     pub backend: Arc<backend::BackendClient>,
     pub server_url: String,
     pub server_api_legacy: bool,
+    /// Demo-режим (`STARDUST_DEMO_MODE=1` в wire): Auth/Modpack/Minecraft/
+    /// Logs/Diagnostics/Map отдают фикстуры, сеть не дёргается.
+    pub demo_mode: bool,
 }
 
 /// Поднимает gRPC-сервер ядра на готовом листенере и работает до `shutdown`.
@@ -110,49 +114,84 @@ pub async fn serve_with_listener(
             tracing::warn!(code = %err.code, "startup drain не удался");
         }
     }
-    tonic::transport::Server::builder()
-        .add_service(CoreServiceServer::new(CoreServiceImpl::new(
-            deps.registry.clone(),
-            deps.secret_store.clone(),
-        )))
-        .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
-            Arc::new(deps.settings),
-        )))
-        .add_service(LogServiceServer::new(LogServiceImpl::new(deps.logs.clone())))
-        .add_service(AuthServiceServer::new(AuthServiceImpl::new(
-            deps.auth.clone(),
-            deps.registry.clone(),
-        )))
-        .add_service(ModpackServiceServer::new(ModpackServiceImpl::new(
-            deps.modpack.clone(),
-            deps.registry.clone(),
-        )))
-        .add_service(MinecraftServiceServer::new(MinecraftServiceImpl::new(
-            deps.launch.clone(),
-            deps.registry.clone(),
-            deps.java.clone(),
-            deps.modpack.clone(),
-        )))
-        .add_service(UpdateServiceServer::new(UpdateServiceImpl::new(
-            deps.update.clone(),
-            deps.registry.clone(),
-        )))
-        .add_service(DiagnosticsServiceServer::new(DiagnosticsServiceImpl::new(
-            deps.diagnostics.queues().clone(),
-            deps.diagnostics.clone(),
-            deps.diagnostics.telemetry().clone(),
-            deps.paths.clone(),
-            deps.secret_store.clone(),
-            deps.backend.clone(),
-            deps.server_url.clone(),
-            deps.server_api_legacy,
-        )))
-        .add_service(MapServiceServer::new(MapServiceImpl::new(deps.map.clone())))
-        .serve_with_incoming_shutdown(
-            tonic::transport::server::TcpIncoming::from(listener),
-            shutdown,
-        )
-        .await?;
+    if deps.demo_mode {
+        tracing::info!("demo mode: фикстурные сервисы (Auth/Modpack/Minecraft/Logs/Diagnostics/Map)");
+        tonic::transport::Server::builder()
+            .add_service(CoreServiceServer::new(CoreServiceImpl::new(
+                deps.registry.clone(),
+                deps.secret_store.clone(),
+            )))
+            .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
+                Arc::new(deps.settings),
+            )))
+            .add_service(LogServiceServer::new(demo::logs::DemoLogService))
+            .add_service(AuthServiceServer::new(demo::auth::DemoAuthService::new(
+                deps.registry.clone(),
+            )))
+            .add_service(ModpackServiceServer::new(demo::modpack::DemoModpackService::new(
+                deps.registry.clone(),
+            )))
+            .add_service(MinecraftServiceServer::new(demo::minecraft::DemoMinecraftService::new(
+                deps.registry.clone(),
+            )))
+            .add_service(UpdateServiceServer::new(UpdateServiceImpl::new(
+                deps.update.clone(),
+                deps.registry.clone(),
+            )))
+            .add_service(DiagnosticsServiceServer::new(demo::diagnostics::DemoDiagnosticsService::new(
+                deps.paths.clone(),
+            )))
+            .add_service(MapServiceServer::new(demo::map::DemoMapService))
+            .serve_with_incoming_shutdown(
+                tonic::transport::server::TcpIncoming::from(listener),
+                shutdown,
+            )
+            .await?;
+    } else {
+        tonic::transport::Server::builder()
+            .add_service(CoreServiceServer::new(CoreServiceImpl::new(
+                deps.registry.clone(),
+                deps.secret_store.clone(),
+            )))
+            .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
+                Arc::new(deps.settings),
+            )))
+            .add_service(LogServiceServer::new(LogServiceImpl::new(deps.logs.clone())))
+            .add_service(AuthServiceServer::new(AuthServiceImpl::new(
+                deps.auth.clone(),
+                deps.registry.clone(),
+            )))
+            .add_service(ModpackServiceServer::new(ModpackServiceImpl::new(
+                deps.modpack.clone(),
+                deps.registry.clone(),
+            )))
+            .add_service(MinecraftServiceServer::new(MinecraftServiceImpl::new(
+                deps.launch.clone(),
+                deps.registry.clone(),
+                deps.java.clone(),
+                deps.modpack.clone(),
+            )))
+            .add_service(UpdateServiceServer::new(UpdateServiceImpl::new(
+                deps.update.clone(),
+                deps.registry.clone(),
+            )))
+            .add_service(DiagnosticsServiceServer::new(DiagnosticsServiceImpl::new(
+                deps.diagnostics.queues().clone(),
+                deps.diagnostics.clone(),
+                deps.diagnostics.telemetry().clone(),
+                deps.paths.clone(),
+                deps.secret_store.clone(),
+                deps.backend.clone(),
+                deps.server_url.clone(),
+                deps.server_api_legacy,
+            )))
+            .add_service(MapServiceServer::new(MapServiceImpl::new(deps.map.clone())))
+            .serve_with_incoming_shutdown(
+                tonic::transport::server::TcpIncoming::from(listener),
+                shutdown,
+            )
+            .await?;
+    }
 
     Ok(())
 }

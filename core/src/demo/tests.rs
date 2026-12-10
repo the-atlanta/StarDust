@@ -1,0 +1,133 @@
+use super::auth::DemoAuthService;
+use super::diagnostics::DemoDiagnosticsService;
+use super::map::DemoMapService;
+use super::minecraft::DemoMinecraftService;
+use super::modpack::DemoModpackService;
+use super::{DEMO_PROFILE_ID, DEMO_USERNAME};
+use crate::operations::OperationRegistry;
+use crate::paths::DataPaths;
+use crate::ports::SystemIdGen;
+use crate::proto::auth_service_server::AuthService as _;
+use crate::proto::diagnostics_service_server::DiagnosticsService as _;
+use crate::proto::map_service_server::MapService as _;
+use crate::proto::minecraft_service_server::MinecraftService as _;
+use crate::proto::modpack_service_server::ModpackService as _;
+use crate::proto::{
+    CredentialsRequest, Empty, GetInstanceRequest, GetMapEndpointRequest, LaunchRequest,
+    SetModEnabledRequest,
+};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tonic::Request;
+
+fn registry() -> Arc<OperationRegistry> {
+    Arc::new(OperationRegistry::new(Arc::new(SystemIdGen)))
+}
+
+#[tokio::test]
+async fn demo_auth_session_and_login_operation() {
+    let auth = DemoAuthService::new(registry());
+    let session = auth.get_session(Request::new(Empty {})).await.unwrap().into_inner();
+    assert!(session.authenticated);
+    let profile = session.profile.expect("demo profile");
+    assert_eq!(profile.username, DEMO_USERNAME);
+    assert_eq!(profile.profile_id, DEMO_PROFILE_ID);
+
+    let started = auth
+        .login(Request::new(CredentialsRequest {
+            username: "anyone".to_string(),
+            password: "whatever".to_string(),
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!started.operation_id.is_empty());
+}
+
+#[tokio::test]
+async fn demo_modpack_choices_toggle_and_generation() {
+    let modpack = DemoModpackService::new(registry());
+    let req = || {
+        Request::new(GetInstanceRequest {
+            server_id: "demo".to_string(),
+            build_key: "demo-build".to_string(),
+            loader: "fabric".to_string(),
+            channel: "stable".to_string(),
+        })
+    };
+    let first = modpack.get_mod_choices(req()).await.unwrap().into_inner();
+    assert_eq!(first.choices.len(), 3);
+    let gen = first.generation;
+
+    let toggled = modpack
+        .set_mod_enabled(Request::new(SetModEnabledRequest {
+            server_id: "demo".to_string(),
+            build_key: "demo-build".to_string(),
+            loader: "fabric".to_string(),
+            mod_id: "voxy".to_string(),
+            enabled: false,
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(toggled.generation, gen + 1);
+
+    let after = modpack.get_mod_choices(req()).await.unwrap().into_inner();
+    let voxy = after.choices.iter().find(|c| c.mod_id == "voxy").unwrap();
+    assert!(!voxy.enabled);
+}
+
+#[tokio::test]
+async fn demo_minecraft_launch_and_cancel_cycle() {
+    let minecraft = DemoMinecraftService::new(registry());
+    let launch_req = || {
+        Request::new(LaunchRequest {
+            server_id: "demo".to_string(),
+            build_key: "demo-build".to_string(),
+            loader: "fabric".to_string(),
+            channel: "stable".to_string(),
+        })
+    };
+    let idle = minecraft.get_game_state(Request::new(Empty {})).await.unwrap().into_inner();
+    assert_eq!(idle.state, "idle");
+
+    let started = minecraft.launch(launch_req()).await.unwrap().into_inner();
+    let running = minecraft.get_game_state(Request::new(Empty {})).await.unwrap().into_inner();
+    assert_eq!(running.state, "running");
+    assert_eq!(running.pid, 424242);
+
+    let java = minecraft.get_java_state(Request::new(Empty {})).await.unwrap().into_inner();
+    assert!(java.ready);
+    assert_eq!(java.major, 21);
+
+    minecraft
+        .cancel_launch(Request::new(crate::proto::CancelLaunchRequest {
+            operation_id: started.operation_id,
+        }))
+        .await
+        .unwrap();
+    let idle_again = minecraft.get_game_state(Request::new(Empty {})).await.unwrap().into_inner();
+    assert_eq!(idle_again.state, "idle");
+}
+
+#[tokio::test]
+async fn demo_diagnostics_snapshot_and_map_disabled() {
+    let diagnostics = DemoDiagnosticsService::new(DataPaths::new(PathBuf::from("/tmp/stardust-demo-test")));
+    let snapshot = diagnostics
+        .get_diagnostics_snapshot(Request::new(Empty {}))
+        .await
+        .unwrap()
+        .into_inner();
+    let status = snapshot.server_status.expect("demo server_status");
+    assert_eq!(status.ping_ms, Some(42));
+    assert_eq!(status.players_online, Some(7));
+
+    let map = DemoMapService;
+    let endpoint = map
+        .get_map_endpoint(Request::new(GetMapEndpointRequest {}))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!endpoint.enabled);
+    assert_eq!(endpoint.unavailable_reason, "map.demo_mode");
+}
