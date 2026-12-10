@@ -1,16 +1,32 @@
-//! Demo LogService: пачка фикстурных записей в начале стрима, дальше — тишина.
+//! Demo LogService: фикстурный стрим подписки; ingest пишет в настоящий
+//! Hub локально (без telemetry-сети — demo не ходит наружу).
 
 use std::pin::Pin;
+use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt as _};
 use tonic::{Request, Response, Status};
 
 use super::DEMO_TIMESTAMP_MS;
+use crate::logs::LogHub;
 use crate::proto::log_service_server::LogService;
-use crate::proto::{LogEntry, LogLevel, LogSource, LogSubscribeRequest};
+use crate::proto::{
+    IngestClientLogsRequest, IngestClientLogsResponse, LogEntry, LogLevel, LogSource,
+    LogSubscribeRequest,
+};
+use crate::services::error_map::domain_to_status;
+use crate::services::logs::ingest_into_hub;
 
-#[derive(Clone, Default)]
-pub struct DemoLogService;
+#[derive(Clone)]
+pub struct DemoLogService {
+    hub: Arc<LogHub>,
+}
+
+impl DemoLogService {
+    pub fn new(hub: Arc<LogHub>) -> Self {
+        Self { hub }
+    }
+}
 
 fn entry(seq: u64, message: &str) -> LogEntry {
     LogEntry {
@@ -41,5 +57,15 @@ impl LogService for DemoLogService {
         ]);
         let stream = fixtures.chain(futures_util::stream::pending());
         Ok(Response::new(Box::pin(stream)))
+    }
+
+    async fn ingest_client_logs(
+        &self,
+        request: Request<IngestClientLogsRequest>,
+    ) -> Result<Response<IngestClientLogsResponse>, Status> {
+        let req = request.into_inner();
+        let (accepted, redacted, _sanitized) =
+            ingest_into_hub(&self.hub, &req.entries).map_err(domain_to_status)?;
+        Ok(Response::new(IngestClientLogsResponse { accepted, redacted }))
     }
 }

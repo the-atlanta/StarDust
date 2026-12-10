@@ -38,6 +38,8 @@ pub enum LogSourceDomain {
     Core,
     Game,
     Installer,
+    Launcher,
+    Protocol,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

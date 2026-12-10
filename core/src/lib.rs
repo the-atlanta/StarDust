@@ -149,7 +149,7 @@ pub async fn serve_with_listener(
             .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
                 Arc::new(deps.settings),
             )))
-            .add_service(LogServiceServer::new(demo::logs::DemoLogService))
+            .add_service(LogServiceServer::new(demo::logs::DemoLogService::new(deps.logs.clone())))
             .add_service(AuthServiceServer::new(demo::auth::DemoAuthService::new(
                 deps.registry.clone(),
             )))
@@ -190,7 +190,10 @@ pub async fn serve_with_listener(
             .add_service(SettingsServiceServer::new(SettingsServiceImpl::new(
                 Arc::new(deps.settings),
             )))
-            .add_service(LogServiceServer::new(LogServiceImpl::new(deps.logs.clone())))
+            .add_service(LogServiceServer::new(LogServiceImpl::new(
+                deps.logs.clone(),
+                Some(deps.diagnostics.telemetry().clone()),
+            )))
             .add_service(AuthServiceServer::new(AuthServiceImpl::new(
                 deps.auth.clone(),
                 deps.registry.clone(),

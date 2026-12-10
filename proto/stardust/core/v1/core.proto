@@ -112,6 +112,8 @@ enum LogSource {
   LOG_SOURCE_CORE = 1;
   LOG_SOURCE_GAME = 2;
   LOG_SOURCE_INSTALLER = 3;
+  LOG_SOURCE_LAUNCHER = 4;
+  LOG_SOURCE_PROTOCOL = 5;
 }
 
 message LogEntry {
@@ -181,6 +183,25 @@ service SettingsService {
 // затем живые события. Ошибка фильтра — типизированная ошибка RPC до стрима.
 service LogService {
   rpc SubscribeLogs(LogSubscribeRequest) returns (stream LogEntry);
+  rpc IngestClientLogs(IngestClientLogsRequest) returns (IngestClientLogsResponse);
+}
+
+message ClientLogEntry {
+  int64 timestamp_ms = 1;
+  string level = 2;
+  string source = 3;
+  string target = 4;
+  string message = 5;
+}
+
+message IngestClientLogsRequest {
+  string launcher = 1;
+  repeated ClientLogEntry entries = 2;
+}
+
+message IngestClientLogsResponse {
+  uint64 accepted = 1;
+  uint64 redacted = 2;
 }
 
 enum AuthPurpose {

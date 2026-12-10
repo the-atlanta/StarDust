@@ -1637,3 +1637,56 @@ async fn core_survives_parent_exit_and_sighup() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn client_log_ingest_visible_in_subscribe() {
+    use futures_util::StreamExt as _;
+    use stardust_core::proto::log_service_client::LogServiceClient;
+    use stardust_core::proto::{
+        ClientLogEntry, IngestClientLogsRequest, LogFilter as ProtoLogFilter, LogSource,
+        LogSubscribeRequest,
+    };
+
+    let (addr, dir, shutdown_tx, server) = start_test_server("log-ingest").await;
+    let url = format!("http://{addr}");
+    let mut logs = LogServiceClient::connect(url.clone()).await.expect("logs client");
+    let resp = logs
+        .ingest_client_logs(IngestClientLogsRequest {
+            launcher: "StardustMac/1.0".to_string(),
+            entries: vec![ClientLogEntry {
+                timestamp_ms: 42,
+                level: "warn".to_string(),
+                source: "launcher".to_string(),
+                target: "ui".to_string(),
+                message: "hello token=supersecretvalue world".to_string(),
+            }],
+        })
+        .await
+        .expect("ingest")
+        .into_inner();
+    assert_eq!(resp.accepted, 1);
+    assert_eq!(resp.redacted, 1);
+
+    let mut stream = logs
+        .subscribe_logs(LogSubscribeRequest {
+            filter: Some(ProtoLogFilter {
+                source: Some(LogSource::Launcher as i32),
+                ..Default::default()
+            }),
+            cursor_seq: 0,
+        })
+        .await
+        .expect("subscribe")
+        .into_inner();
+    let first = tokio::time::timeout(Duration::from_secs(5), stream.next())
+        .await
+        .expect("первая запись вовремя")
+        .expect("есть запись")
+        .expect("ok запись");
+    assert_eq!(first.source, LogSource::Launcher as i32);
+    assert!(first.message.contains("[REDACTED]"), "секрет отредактирован: {}", first.message);
+    assert!(!first.message.contains("supersecretvalue"));
+
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

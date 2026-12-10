@@ -12,7 +12,10 @@ use crate::logs::{
     LogFilter as DomainLogFilter, LogHub, LogLevelDomain, LogRecord, LogSourceDomain,
 };
 use crate::proto::log_service_server::LogService;
+use crate::diagnostics::telemetry::TelemetryUploader;
+use crate::error::{DomainError, ErrorKind, Result as DomainResult};
 use crate::proto::{
+    ClientLogEntry, IngestClientLogsRequest, IngestClientLogsResponse,
     LogEntry as LogEntryProto, LogFilter as LogFilterProto, LogLevel, LogSource,
     LogSubscribeRequest,
 };
@@ -21,13 +24,18 @@ use crate::services::error_map::domain_to_status;
 #[derive(Clone)]
 pub struct LogServiceImpl {
     hub: Arc<LogHub>,
+    telemetry: Option<Arc<TelemetryUploader>>,
 }
 
 impl LogServiceImpl {
-    pub fn new(hub: Arc<LogHub>) -> Self {
-        Self { hub }
+    pub fn new(hub: Arc<LogHub>, telemetry: Option<Arc<TelemetryUploader>>) -> Self {
+        Self { hub, telemetry }
     }
 }
+
+mod ingest;
+
+pub use ingest::ingest_into_hub;
 
 fn level_to_proto(level: LogLevelDomain) -> i32 {
     let proto = match level {
@@ -58,6 +66,8 @@ fn source_to_proto(source: LogSourceDomain) -> i32 {
         LogSourceDomain::Core => LogSource::Core,
         LogSourceDomain::Game => LogSource::Game,
         LogSourceDomain::Installer => LogSource::Installer,
+        LogSourceDomain::Launcher => LogSource::Launcher,
+        LogSourceDomain::Protocol => LogSource::Protocol,
     };
     proto as i32
 }
@@ -69,6 +79,10 @@ fn source_from_proto(value: i32) -> Option<LogSourceDomain> {
         Some(LogSourceDomain::Game)
     } else if value == LogSource::Installer as i32 {
         Some(LogSourceDomain::Installer)
+    } else if value == LogSource::Launcher as i32 {
+        Some(LogSourceDomain::Launcher)
+    } else if value == LogSource::Protocol as i32 {
+        Some(LogSourceDomain::Protocol)
     } else {
         None
     }
@@ -122,6 +136,31 @@ impl LogService for LogServiceImpl {
         });
         Ok(Response::new(Box::pin(stream)))
     }
+
+    async fn ingest_client_logs(
+        &self,
+        request: Request<IngestClientLogsRequest>,
+    ) -> Result<Response<IngestClientLogsResponse>, Status> {
+        let req = request.into_inner();
+        let (accepted, redacted, sanitized) =
+            ingest_into_hub(&self.hub, &req.entries).map_err(domain_to_status)?;
+        if let Some(telemetry) = &self.telemetry {
+            let payload = serde_json::json!({
+                "launcher": req.launcher,
+                "entries": sanitized.iter().map(|e| serde_json::json!({
+                    "ts_ms": e.timestamp_ms,
+                    "level": e.level,
+                    "source": e.source,
+                    "target": e.target,
+                    "message": e.message,
+                })).collect::<Vec<_>>(),
+            });
+            if let Err(err) = telemetry.enqueue("", "client_log", payload).await {
+                tracing::warn!(code = %err.code, "client log telemetry enqueue failed");
+            }
+        }
+        Ok(Response::new(IngestClientLogsResponse { accepted, redacted }))
+    }
 }
 
 #[cfg(test)]
@@ -141,7 +180,7 @@ mod tests {
             fs,
             std::path::PathBuf::from("logs/core.log"),
         ));
-        let service = LogServiceImpl::new(hub);
+        let service = LogServiceImpl::new(hub, None);
         let result = service
             .subscribe_logs(Request::new(LogSubscribeRequest {
                 filter: Some(LogFilterProto {
