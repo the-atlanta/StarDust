@@ -498,6 +498,51 @@ service AchievementsService {
   rpc GetAchievements(GetAchievementsRequest) returns (AchievementsResponse);
 }
 
+enum SkinModel {
+  SKIN_MODEL_UNSPECIFIED = 0;
+  SKIN_MODEL_CLASSIC = 1;
+  SKIN_MODEL_SLIM = 2;
+}
+
+enum AssetSource {
+  ASSET_SOURCE_UNSPECIFIED = 0;
+  ASSET_SOURCE_CACHE = 1;
+  ASSET_SOURCE_NETWORK = 2;
+  ASSET_SOURCE_DEMO = 3;
+}
+
+message GetPlayerSkinRequest {
+  optional string username = 1;
+  optional string uuid = 2;
+  // true — только голова-портрет (кроп 8x8 области головы скина).
+  bool head_only = 3;
+}
+
+message GetPlayerSkinResponse {
+  bytes skin_png = 1;
+  SkinModel model = 2;
+  optional bytes cape_png = 3;
+  AssetSource source = 4;
+}
+
+message GetItemIconRequest {
+  string version = 1;
+  string item_id = 2;
+}
+
+message GetItemIconResponse {
+  // Плоская PNG-текстура предмета из ассетов версии; пусто при placeholder.
+  bytes png = 1;
+  // Маркер вместо иконки: "not_found" / "not_generated_3d".
+  optional string placeholder = 2;
+  AssetSource source = 3;
+}
+
+service AssetsService {
+  rpc GetPlayerSkin(GetPlayerSkinRequest) returns (GetPlayerSkinResponse);
+  rpc GetItemIcon(GetItemIconRequest) returns (GetItemIconResponse);
+}
+
 // Черновые границы будущих сервисов (ещё не описаны):
 // - AuthService      - вход, сессия, 2FA, профиль, скины
 // - ModpackService   - манифест, синхронизация сборки, профили, конфликты

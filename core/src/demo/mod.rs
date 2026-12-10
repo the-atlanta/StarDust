@@ -5,6 +5,7 @@
 //! demo не ходит никогда.
 
 pub mod achievements;
+pub mod assets;
 pub mod auth;
 pub mod diagnostics;
 pub mod logs;

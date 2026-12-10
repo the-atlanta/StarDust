@@ -1539,3 +1539,53 @@ async fn achievements_live_unavailable_and_demo_fixture() {
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn assets_demo_png_and_live_honest_error() {
+    use stardust_core::proto::assets_service_client::AssetsServiceClient;
+    use stardust_core::proto::{GetItemIconRequest, GetPlayerSkinRequest};
+
+    let dir = temp_dir("assets-demo");
+    let mut deps = test_deps(&dir);
+    deps.demo_mode = true;
+    let (addr, shutdown_tx, server) = start_server_with_deps(deps).await;
+    let url = format!("http://{addr}");
+    let mut assets = AssetsServiceClient::connect(url.clone()).await.expect("assets client");
+    let skin = assets
+        .get_player_skin(GetPlayerSkinRequest {
+            username: Some("DemoPlayer".to_string()),
+            uuid: None,
+            head_only: false,
+        })
+        .await
+        .expect("demo skin")
+        .into_inner();
+    assert_eq!(&skin.skin_png[..8], b"\x89PNG\r\n\x1a\n", "PNG сигнатура");
+    let icon = assets
+        .get_item_icon(GetItemIconRequest {
+            version: "1.21.1".to_string(),
+            item_id: "minecraft:diamond_sword".to_string(),
+        })
+        .await
+        .expect("demo icon")
+        .into_inner();
+    assert_eq!(&icon.png[..8], b"\x89PNG\r\n\x1a\n");
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Live без маршрутов апстрима — честная ошибка, не фейк.
+    let (addr, dir, shutdown_tx, server) = start_test_server("assets-live").await;
+    let url = format!("http://{addr}");
+    let mut assets = AssetsServiceClient::connect(url.clone()).await.expect("assets client");
+    let err = assets
+        .get_player_skin(GetPlayerSkinRequest {
+            username: Some("Steve".to_string()),
+            uuid: None,
+            head_only: false,
+        })
+        .await
+        .expect_err("live без сети обязан ошибиться честно");
+    assert!(!err.message().is_empty());
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

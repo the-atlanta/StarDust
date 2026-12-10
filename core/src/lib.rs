@@ -2,6 +2,7 @@
 //!
 //! Клиенты - тонкие оболочки: вся логика, состояние и секреты живут здесь.
 
+pub mod assets;
 pub mod auth;
 pub mod backend;
 pub mod config;
@@ -48,13 +49,15 @@ use proto::core_service_server::CoreServiceServer;
 use proto::diagnostics_service_server::DiagnosticsServiceServer;
 use proto::log_service_server::LogServiceServer;
 use proto::achievements_service_server::AchievementsServiceServer;
+use proto::assets_service_server::AssetsServiceServer;
 use proto::map_service_server::MapServiceServer;
 use proto::minecraft_service_server::MinecraftServiceServer;
 use proto::modpack_service_server::ModpackServiceServer;
 use proto::settings_service_server::SettingsServiceServer;
 use proto::update_service_server::UpdateServiceServer;
 use services::{
-    AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LogServiceImpl, MapServiceImpl,
+    AssetsServiceImpl, AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LogServiceImpl,
+    MapServiceImpl,
     MinecraftServiceImpl, ModpackServiceImpl, SettingsServiceImpl, UpdateServiceImpl,
 };
 
@@ -149,12 +152,18 @@ pub async fn serve_with_listener(
             )))
             .add_service(MapServiceServer::new(demo::map::DemoMapService))
             .add_service(AchievementsServiceServer::new(demo::achievements::DemoAchievementsService))
+            .add_service(AssetsServiceServer::new(demo::assets::DemoAssetsService))
             .serve_with_incoming_shutdown(
                 tonic::transport::server::TcpIncoming::from(listener),
                 shutdown,
             )
             .await?;
     } else {
+        let assets = Arc::new(crate::assets::LiveAssets::new(
+            deps.backend.clone(),
+            deps.paths.clone(),
+            Arc::new(crate::ports::RealFileSystem::new()),
+        ));
         tonic::transport::Server::builder()
             .add_service(CoreServiceServer::new(CoreServiceImpl::new(
                 deps.registry.clone(),
@@ -195,6 +204,7 @@ pub async fn serve_with_listener(
             )))
             .add_service(MapServiceServer::new(MapServiceImpl::new(deps.map.clone())))
             .add_service(AchievementsServiceServer::new(services::AchievementsServiceImpl))
+            .add_service(AssetsServiceServer::new(AssetsServiceImpl::new(assets)))
             .serve_with_incoming_shutdown(
                 tonic::transport::server::TcpIncoming::from(listener),
                 shutdown,

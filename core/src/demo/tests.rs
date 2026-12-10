@@ -167,3 +167,48 @@ async fn demo_achievements_full_dataset() {
         "unlocked_at у unlocked-части"
     );
 }
+
+#[tokio::test]
+async fn demo_assets_skin_and_item_png_fixtures() {
+    use crate::assets::png;
+    use crate::proto::assets_service_server::AssetsService as _;
+    use crate::proto::{AssetSource, GetItemIconRequest, GetPlayerSkinRequest, SkinModel};
+
+    let service = super::assets::DemoAssetsService;
+    let skin = service
+        .get_player_skin(Request::new(GetPlayerSkinRequest {
+            username: Some("DemoPlayer".to_string()),
+            uuid: None,
+            head_only: false,
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(skin.source, AssetSource::Demo as i32);
+    assert_eq!(skin.model, SkinModel::Classic as i32);
+    assert_eq!(&skin.skin_png[..8], b"\x89PNG\r\n\x1a\n");
+    assert_eq!(png::png_dimensions(&skin.skin_png), Some((64, 64)));
+
+    let head = service
+        .get_player_skin(Request::new(GetPlayerSkinRequest {
+            username: None,
+            uuid: Some("00000000-0000-0000-0000-000000000001".to_string()),
+            head_only: true,
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(png::png_dimensions(&head.skin_png), Some((8, 8)));
+
+    let icon = service
+        .get_item_icon(Request::new(GetItemIconRequest {
+            version: "1.21.1".to_string(),
+            item_id: "minecraft:diamond_sword".to_string(),
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(&icon.png[..8], b"\x89PNG\r\n\x1a\n");
+    assert_eq!(png::png_dimensions(&icon.png), Some((16, 16)));
+    assert_eq!(icon.source, AssetSource::Demo as i32);
+}
