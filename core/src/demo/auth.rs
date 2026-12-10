@@ -8,9 +8,13 @@ use tonic::{Request, Response, Status};
 use super::{start_demo_operation, subscribe_operation_stream, OperationStream, DEMO_PROFILE_ID, DEMO_USERNAME};
 use crate::operations::OperationRegistry;
 use crate::proto::auth_service_server::AuthService;
+use crate::error::{DomainError, ErrorKind};
 use crate::proto::{
-    CancelOperationRequest, ConfirmResetRequest, CredentialsRequest, Empty, OperationStarted,
-    PasswordlessRequest, Profile as ProfileProto, SessionState, SubscribeOperationRequest,
+    CancelOperationRequest, ConfirmResetRequest, CredentialsRequest, Empty,
+    FinishPasskeyLoginRequest, FinishPasskeyRegistrationRequest, OperationStarted,
+    PasskeyLoginOptions, PasskeyRegistrationOptions, PasswordlessRequest,
+    Profile as ProfileProto, SessionState, StartPasskeyLoginRequest, StartPasskeyLoginResponse,
+    StartPasskeyRegistrationRequest, StartPasskeyRegistrationResponse, SubscribeOperationRequest,
 };
 
 #[derive(Clone)]
@@ -63,6 +67,75 @@ impl AuthService for DemoAuthService {
 
     async fn logout(&self, _request: Request<Empty>) -> Result<Response<Empty>, Status> {
         Ok(Response::new(Empty {}))
+    }
+
+    async fn start_passkey_registration(
+        &self,
+        request: Request<StartPasskeyRegistrationRequest>,
+    ) -> Result<Response<StartPasskeyRegistrationResponse>, Status> {
+        let req = request.into_inner();
+        if req.username.trim().is_empty() {
+            return Err(crate::services::error_map::domain_to_status(DomainError::new(
+                ErrorKind::InvalidInput,
+                "passkey.username_required",
+                false,
+            )));
+        }
+        Ok(Response::new(StartPasskeyRegistrationResponse {
+            operation_id: start_demo_operation(&self.registry, "auth", "auth.authenticated"),
+            options: Some(PasskeyRegistrationOptions {
+                challenge: "demo-passkey-challenge".to_string(),
+                rp_id: "localhost".to_string(),
+                rp_name: "Stardust (demo)".to_string(),
+                user_id: DEMO_PROFILE_ID.to_string(),
+                user_name: req.username,
+                user_handle: DEMO_PROFILE_ID.as_bytes().to_vec(),
+            }),
+        }))
+    }
+
+    async fn finish_passkey_registration(
+        &self,
+        request: Request<FinishPasskeyRegistrationRequest>,
+    ) -> Result<Response<Empty>, Status> {
+        let req = request.into_inner();
+        if req.credential_id.is_empty() || req.attestation.is_empty() {
+            return Err(crate::services::error_map::domain_to_status(DomainError::new(
+                ErrorKind::InvalidInput,
+                "passkey.bad_credential",
+                false,
+            )));
+        }
+        Ok(Response::new(Empty {}))
+    }
+
+    async fn start_passkey_login(
+        &self,
+        _request: Request<StartPasskeyLoginRequest>,
+    ) -> Result<Response<StartPasskeyLoginResponse>, Status> {
+        Ok(Response::new(StartPasskeyLoginResponse {
+            operation_id: start_demo_operation(&self.registry, "auth", "auth.authenticated"),
+            options: Some(PasskeyLoginOptions {
+                challenge: "demo-passkey-challenge".to_string(),
+                rp_id: "localhost".to_string(),
+                allow_credential_ids: vec!["demo-credential".to_string()],
+            }),
+        }))
+    }
+
+    async fn finish_passkey_login(
+        &self,
+        request: Request<FinishPasskeyLoginRequest>,
+    ) -> Result<Response<OperationStarted>, Status> {
+        let req = request.into_inner();
+        if req.credential_id.is_empty() || req.assertion.is_empty() {
+            return Err(crate::services::error_map::domain_to_status(DomainError::new(
+                ErrorKind::InvalidInput,
+                "passkey.bad_credential",
+                false,
+            )));
+        }
+        Ok(self.started("auth"))
     }
 
     async fn get_session(&self, _request: Request<Empty>) -> Result<Response<SessionState>, Status> {

@@ -7,7 +7,8 @@ use prost::Message;
 use stardust_core::proto::{
     DiagnosticsSnapshot, ErrorInfo, ErrorKind, LogEntry, LogFilter, LogLevel, LogSource,
     ManifestState, ModChoiceInfo, ModChoicesResponse, OperationSnapshot, PendingCrashInfo,
-    AchievementItem, HealthStatus, Profile, SessionState, Settings,
+    AchievementItem, FinishPasskeyLoginRequest, HealthStatus, PasskeyLoginOptions,
+    PasskeyRegistrationOptions, Profile, SessionState, Settings,
     UpdateInfo as UpdateInfoProto, VersionInfo,
 };
 
@@ -270,4 +271,35 @@ fn health_status_safe_to_stop_roundtrip() {
     };
     let back = HealthStatus::decode(&health.encode_to_vec()[..]).expect("decode");
     assert_eq!(back, health);
+}
+
+#[test]
+fn passkey_messages_roundtrip() {
+    let reg = PasskeyRegistrationOptions {
+        challenge: "c".to_string(),
+        rp_id: "localhost".to_string(),
+        rp_name: "Stardust".to_string(),
+        user_id: "u1".to_string(),
+        user_name: "DemoPlayer".to_string(),
+        user_handle: vec![1, 2, 3],
+    };
+    let back = PasskeyRegistrationOptions::decode(&reg.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back, reg);
+
+    let login = PasskeyLoginOptions {
+        challenge: "c2".to_string(),
+        rp_id: "localhost".to_string(),
+        allow_credential_ids: vec!["cred-1".to_string()],
+    };
+    let back = PasskeyLoginOptions::decode(&login.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back, login);
+
+    let finish = FinishPasskeyLoginRequest {
+        operation_id: "op-1".to_string(),
+        credential_id: "cred-1".to_string(),
+        assertion: vec![9, 9],
+        user_handle: vec![7],
+    };
+    let back = FinishPasskeyLoginRequest::decode(&finish.encode_to_vec()[..]).expect("decode");
+    assert_eq!(back, finish);
 }

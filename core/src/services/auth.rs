@@ -10,10 +10,12 @@ use tonic::{Request, Response, Status};
 use crate::auth::session::{Profile, SessionActor};
 use crate::operations::OperationRegistry;
 use crate::proto::auth_service_server::AuthService;
+use crate::error::{DomainError, ErrorKind};
 use crate::proto::{
-    CancelOperationRequest, ConfirmResetRequest, CredentialsRequest, Empty, OperationSnapshot,
-    OperationStarted, PasswordlessRequest, Profile as ProfileProto, SessionState,
-    SubscribeOperationRequest,
+    CancelOperationRequest, ConfirmResetRequest, CredentialsRequest, Empty, FinishPasskeyLoginRequest,
+    FinishPasskeyRegistrationRequest, OperationSnapshot, OperationStarted, PasswordlessRequest,
+    Profile as ProfileProto, SessionState, StartPasskeyLoginRequest, StartPasskeyLoginResponse,
+    StartPasskeyRegistrationRequest, StartPasskeyRegistrationResponse, SubscribeOperationRequest,
 };
 use crate::services::error_map::{domain_to_status, snapshot_to_proto};
 
@@ -31,6 +33,14 @@ impl AuthServiceImpl {
 
 fn started(operation_id: String) -> Response<OperationStarted> {
     Response::new(OperationStarted { operation_id })
+}
+
+fn passkey_not_implemented() -> Status {
+    domain_to_status(DomainError::new(
+        ErrorKind::Unspecified,
+        "passkey.backend_not_implemented",
+        false,
+    ))
 }
 
 fn profile_to_proto(profile: &Profile) -> ProfileProto {
@@ -119,6 +129,37 @@ impl AuthService for AuthServiceImpl {
             .await
             .map_err(domain_to_status)?;
         Ok(Response::new(Empty {}))
+    }
+
+    // Пасс-кей: контракт и клиентский флоу есть, верификация бэкенда —
+    // V2 (сегодня на бэкенде только вход через Telegram). Честная ошибка,
+    // без сети к выдуманным эндпоинтам и без фейковой верификации.
+    async fn start_passkey_registration(
+        &self,
+        _request: Request<StartPasskeyRegistrationRequest>,
+    ) -> Result<Response<StartPasskeyRegistrationResponse>, Status> {
+        Err(passkey_not_implemented())
+    }
+
+    async fn finish_passkey_registration(
+        &self,
+        _request: Request<FinishPasskeyRegistrationRequest>,
+    ) -> Result<Response<Empty>, Status> {
+        Err(passkey_not_implemented())
+    }
+
+    async fn start_passkey_login(
+        &self,
+        _request: Request<StartPasskeyLoginRequest>,
+    ) -> Result<Response<StartPasskeyLoginResponse>, Status> {
+        Err(passkey_not_implemented())
+    }
+
+    async fn finish_passkey_login(
+        &self,
+        _request: Request<FinishPasskeyLoginRequest>,
+    ) -> Result<Response<OperationStarted>, Status> {
+        Err(passkey_not_implemented())
     }
 
     async fn get_session(

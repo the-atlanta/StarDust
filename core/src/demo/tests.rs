@@ -212,3 +212,46 @@ async fn demo_assets_skin_and_item_png_fixtures() {
     assert_eq!(png::png_dimensions(&icon.png), Some((16, 16)));
     assert_eq!(icon.source, AssetSource::Demo as i32);
 }
+
+#[tokio::test]
+async fn demo_passkey_login_flow_yields_session() {
+    use crate::proto::{
+        FinishPasskeyLoginRequest, StartPasskeyLoginRequest, StartPasskeyRegistrationRequest,
+    };
+
+    let auth = DemoAuthService::new(registry());
+    let started = auth
+        .start_passkey_registration(Request::new(StartPasskeyRegistrationRequest {
+            username: DEMO_USERNAME.to_string(),
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!started.operation_id.is_empty());
+    let reg_options = started.options.expect("options");
+    assert_eq!(reg_options.rp_id, "localhost");
+    assert_eq!(reg_options.user_handle, DEMO_PROFILE_ID.as_bytes());
+
+    let login = auth
+        .start_passkey_login(Request::new(StartPasskeyLoginRequest {}))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(login.options.expect("options").allow_credential_ids, vec!["demo-credential".to_string()]);
+
+    let finished = auth
+        .finish_passkey_login(Request::new(FinishPasskeyLoginRequest {
+            operation_id: login.operation_id,
+            credential_id: "demo-credential".to_string(),
+            assertion: b"demo-assertion".to_vec(),
+            user_handle: DEMO_PROFILE_ID.as_bytes().to_vec(),
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!finished.operation_id.is_empty());
+
+    let session = auth.get_session(Request::new(Empty {})).await.unwrap().into_inner();
+    assert!(session.authenticated);
+    assert_eq!(session.profile.expect("demo profile").username, DEMO_USERNAME);
+}

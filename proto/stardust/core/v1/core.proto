@@ -250,6 +250,50 @@ message CancelOperationRequest {
 // SubscribeOperation (фазы auth.awaiting_telegram / auth.polling /
 // auth.authenticated / auth.denied / auth.expired / auth.failed /
 // auth.cancelled). Токены через границу не ходят никогда.
+message StartPasskeyRegistrationRequest {
+  string username = 1;
+}
+
+message PasskeyRegistrationOptions {
+  string challenge = 1;
+  string rp_id = 2;
+  string rp_name = 3;
+  string user_id = 4;
+  string user_name = 5;
+  bytes user_handle = 6;
+}
+
+message StartPasskeyRegistrationResponse {
+  string operation_id = 1;
+  PasskeyRegistrationOptions options = 2;
+}
+
+message FinishPasskeyRegistrationRequest {
+  string operation_id = 1;
+  string credential_id = 2;
+  bytes attestation = 3;
+}
+
+message StartPasskeyLoginRequest {}
+
+message PasskeyLoginOptions {
+  string challenge = 1;
+  string rp_id = 2;
+  repeated string allow_credential_ids = 3;
+}
+
+message StartPasskeyLoginResponse {
+  string operation_id = 1;
+  PasskeyLoginOptions options = 2;
+}
+
+message FinishPasskeyLoginRequest {
+  string operation_id = 1;
+  string credential_id = 2;
+  bytes assertion = 3;
+  bytes user_handle = 4;
+}
+
 service AuthService {
   rpc Login(CredentialsRequest) returns (OperationStarted);
   rpc Register(CredentialsRequest) returns (OperationStarted);
@@ -260,6 +304,10 @@ service AuthService {
   rpc GetSession(Empty) returns (SessionState);
   rpc CancelOperation(CancelOperationRequest) returns (Empty);
   rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+  rpc StartPasskeyRegistration(StartPasskeyRegistrationRequest) returns (StartPasskeyRegistrationResponse);
+  rpc FinishPasskeyRegistration(FinishPasskeyRegistrationRequest) returns (Empty);
+  rpc StartPasskeyLogin(StartPasskeyLoginRequest) returns (StartPasskeyLoginResponse);
+  rpc FinishPasskeyLogin(FinishPasskeyLoginRequest) returns (OperationStarted);
 }
 
 message ManifestState {

@@ -1690,3 +1690,25 @@ async fn client_log_ingest_visible_in_subscribe() {
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn passkey_live_backend_not_implemented() {
+    use prost::Message as _;
+    use stardust_core::proto::auth_service_client::AuthServiceClient;
+    use stardust_core::proto::{ErrorInfo, StartPasskeyLoginRequest};
+
+    let (addr, dir, shutdown_tx, server) = start_test_server("passkey-live").await;
+    let url = format!("http://{addr}");
+    let mut auth = AuthServiceClient::connect(url.clone()).await.expect("auth client");
+    let err = auth
+        .start_passkey_login(StartPasskeyLoginRequest {})
+        .await
+        .expect_err("live пасс-кей до бэкенда обязан честно ошибиться");
+    let info = ErrorInfo::decode(err.details()).expect("ErrorInfo в деталях");
+    assert_eq!(info.code, "passkey.backend_not_implemented");
+    // Telegram-вход (passwordless) при этом не сломан — живой путь.
+    let session = auth.get_session(Empty {}).await.expect("session").into_inner();
+    assert!(!session.authenticated, "live без логина сессии нет");
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
