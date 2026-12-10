@@ -88,6 +88,7 @@ impl LegacyServerApi {
                 status: "authenticated".to_string(),
                 expires_at_ms: 0,
                 tokens: Some(self.parse_auth_response(value)?),
+                hint: None,
             }),
             Some("two_factor_required") => {
                 let challenge_id = value
@@ -102,6 +103,7 @@ impl LegacyServerApi {
                     status: "awaiting_telegram".to_string(),
                     expires_at_ms: 0,
                     tokens: None,
+                    hint: value.get("hint").and_then(|h| h.as_str()).map(str::to_string),
                 })
             }
             _ => Err(bad_response()),
@@ -140,6 +142,7 @@ impl ServerApi for LegacyServerApi {
             status: "authenticated".to_string(),
             expires_at_ms: 0,
             tokens: Some(self.parse_auth_response(&value)?),
+            hint: None,
         })
     }
 
@@ -207,6 +210,7 @@ impl ServerApi for LegacyServerApi {
             status,
             expires_at_ms: 0,
             tokens,
+            hint: value.get("hint").and_then(|h| h.as_str()).map(str::to_string),
         })
     }
 

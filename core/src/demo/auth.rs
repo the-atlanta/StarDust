@@ -20,11 +20,12 @@ use crate::proto::{
 #[derive(Clone)]
 pub struct DemoAuthService {
     registry: Arc<OperationRegistry>,
+    entered_username: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl DemoAuthService {
     pub fn new(registry: Arc<OperationRegistry>) -> Self {
-        Self { registry }
+        Self { registry, entered_username: Arc::new(std::sync::Mutex::new(None)) }
     }
 
     fn started(&self, kind: &str) -> Response<OperationStarted> {
@@ -32,29 +33,41 @@ impl DemoAuthService {
             operation_id: start_demo_operation(&self.registry, kind, "auth.authenticated"),
         })
     }
+
+    fn remember(&self, username: &str) {
+        if !username.trim().is_empty() {
+            if let Ok(mut slot) = self.entered_username.lock() {
+                *slot = Some(username.trim().to_string());
+            }
+        }
+    }
 }
 
 #[tonic::async_trait]
 impl AuthService for DemoAuthService {
-    async fn login(&self, _request: Request<CredentialsRequest>) -> Result<Response<OperationStarted>, Status> {
+    async fn login(&self, request: Request<CredentialsRequest>) -> Result<Response<OperationStarted>, Status> {
+        self.remember(&request.into_inner().username);
         Ok(self.started("auth"))
     }
 
-    async fn register(&self, _request: Request<CredentialsRequest>) -> Result<Response<OperationStarted>, Status> {
+    async fn register(&self, request: Request<CredentialsRequest>) -> Result<Response<OperationStarted>, Status> {
+        self.remember(&request.into_inner().username);
         Ok(self.started("auth"))
     }
 
     async fn start_passwordless(
         &self,
-        _request: Request<PasswordlessRequest>,
+        request: Request<PasswordlessRequest>,
     ) -> Result<Response<OperationStarted>, Status> {
+        self.remember(&request.into_inner().username);
         Ok(self.started("auth"))
     }
 
     async fn start_password_reset(
         &self,
-        _request: Request<PasswordlessRequest>,
+        request: Request<PasswordlessRequest>,
     ) -> Result<Response<OperationStarted>, Status> {
+        self.remember(&request.into_inner().username);
         Ok(self.started("auth"))
     }
 
@@ -143,7 +156,12 @@ impl AuthService for DemoAuthService {
             authenticated: true,
             profile: Some(ProfileProto {
                 profile_id: DEMO_PROFILE_ID.to_string(),
-                username: DEMO_USERNAME.to_string(),
+                username: self
+                    .entered_username
+                    .lock()
+                    .ok()
+                    .and_then(|slot| slot.clone())
+                    .unwrap_or_else(|| DEMO_USERNAME.to_string()),
                 banned: false,
             }),
         }))

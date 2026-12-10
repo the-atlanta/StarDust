@@ -71,6 +71,7 @@ pub(super) async fn execute_flow(
         return;
     }
     inner.set_phase(&op_id, "auth.awaiting_telegram", 0.2);
+    inner.registry.set_hint(&op_id, challenge.hint.clone());
     let expected = match flow {
         FlowKind::Passwordless => ExpectedPurpose::Passwordless,
         FlowKind::PasswordReset => ExpectedPurpose::Reset,

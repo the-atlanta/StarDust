@@ -56,3 +56,16 @@ async fn progress_bytes_and_eta_emerge_after_samples() {
     let done = registry.snapshot(&op).unwrap();
     assert_eq!(done.eta_secs, Some(0));
 }
+
+#[test]
+fn set_hint_updates_snapshot_and_seq_once() {
+    let registry = OperationRegistry::new(Arc::new(DeterministicIdGen::new(21)));
+    let op = registry.register("auth");
+    registry.set_hint(&op, Some("Подтвердите вход в Telegram".to_string()));
+    let snap = registry.snapshot(&op).unwrap();
+    assert_eq!(snap.hint.as_deref(), Some("Подтвердите вход в Telegram"));
+    let seq_after_first = snap.seq;
+    registry.set_hint(&op, Some("Подтвердите вход в Telegram".to_string()));
+    let snap2 = registry.snapshot(&op).unwrap();
+    assert_eq!(snap2.seq, seq_after_first, "одинаковый hint не плодит событий");
+}

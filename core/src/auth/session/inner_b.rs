@@ -106,6 +106,9 @@ impl SessionInner {
                             false,
                         ));
                     }
+                    if dto.hint.is_some() {
+                        self.registry.set_hint(op_id, dto.hint.clone());
+                    }
                     match dto.status.to_lowercase().as_str() {
                         "denied" | "rejected" => return Ok(PollOutcome::Denied),
                         "expired" => return Ok(PollOutcome::Expired),

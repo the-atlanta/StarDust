@@ -181,6 +181,7 @@ fn operation_snapshot_matches_golden() {
         downloaded_bytes: None,
         total_bytes: None,
         eta_secs: None,
+        hint: None,
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("operation_snapshot"));
 }
@@ -198,12 +199,14 @@ fn operation_snapshot_progress_bytes_roundtrip() {
         downloaded_bytes: Some(512),
         total_bytes: Some(1024),
         eta_secs: Some(3),
+        hint: Some("Подтвердите вход в Telegram".to_string()),
     };
     let bytes = decoded.encode_to_vec();
     let back = OperationSnapshot::decode(&bytes[..]).expect("decode");
     assert_eq!(back.downloaded_bytes, Some(512));
     assert_eq!(back.total_bytes, Some(1024));
     assert_eq!(back.eta_secs, Some(3));
+    assert_eq!(back.hint.as_deref(), Some("Подтвердите вход в Telegram"));
 }
 
 #[test]

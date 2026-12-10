@@ -23,6 +23,7 @@ pub struct OperationSnapshotDomain {
     pub seq: u64,
     pub error: Option<DomainError>,
     pub warnings: Vec<String>,
+    pub hint: Option<String>,
     pub downloaded_bytes: Option<u64>,
     pub total_bytes: Option<u64>,
     pub eta_secs: Option<i64>,
@@ -74,6 +75,7 @@ impl OperationRegistry {
             seq: 0,
             error: None,
             warnings: Vec::new(),
+            hint: None,
             downloaded_bytes: None,
             total_bytes: None,
             eta_secs: None,
@@ -143,6 +145,20 @@ impl OperationRegistry {
                     _ => None,
                 };
             }
+            record.snapshot.seq += 1;
+            record.push_event();
+        }
+    }
+
+    /// Подсказка для UI (hint бэкенда: «Подтвердите вход в Telegram»):
+    /// снапшот-событие только при изменении значения.
+    pub fn set_hint(&self, operation_id: &str, hint: Option<String>) {
+        let mut inner = self.inner.lock().expect("OperationRegistry mutex отравлен");
+        if let Some(record) = inner.get_mut(operation_id) {
+            if record.finished || record.snapshot.hint == hint {
+                return;
+            }
+            record.snapshot.hint = hint;
             record.snapshot.seq += 1;
             record.push_event();
         }

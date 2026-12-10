@@ -255,3 +255,17 @@ async fn demo_passkey_login_flow_yields_session() {
     assert!(session.authenticated);
     assert_eq!(session.profile.expect("demo profile").username, DEMO_USERNAME);
 }
+
+#[tokio::test]
+async fn demo_passwordless_remembers_entered_username() {
+    use crate::proto::PasswordlessRequest;
+
+    let auth = DemoAuthService::new(registry());
+    auth.start_passwordless(Request::new(PasswordlessRequest {
+        username: "Steve42".to_string(),
+    }))
+    .await
+    .unwrap();
+    let session = auth.get_session(Request::new(Empty {})).await.unwrap().into_inner();
+    assert_eq!(session.profile.expect("profile").username, "Steve42");
+}

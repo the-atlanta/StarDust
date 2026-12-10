@@ -92,6 +92,8 @@ message OperationSnapshot {
   // Оценка оставшегося времени ядром (скользящая скорость по операции);
   // отсутствует, пока данных недостаточно для честной оценки.
   optional int64 eta_secs = 10;
+  // Подсказка бэкенда для ожидания (напр. «Подтвердите вход в Telegram»).
+  optional string hint = 11;
 }
 
 message SubscribeOperationRequest {

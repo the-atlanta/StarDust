@@ -55,6 +55,10 @@ pub struct ChallengeDto {
     pub status: String,
     pub expires_at_ms: i64,
     pub tokens: Option<TokenBundle>,
+    /// Подсказка бэкенда для UI («Подтвердите вход в Telegram») — для
+    /// passwordless/2FA ожидания; пробрасывается в operation snapshot.
+    #[serde(default)]
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
