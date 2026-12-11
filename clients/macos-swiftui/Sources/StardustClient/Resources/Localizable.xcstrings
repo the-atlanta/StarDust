@@ -1,0 +1,56 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "The PCRE2 pattern is too expensive. Try a simpler expression.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон PCRE2 слишком сложный. Попробуйте упростить выражение."
+          }
+        }
+      }
+    },
+    "The PCRE2 search could not be completed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось выполнить поиск PCRE2."
+          }
+        }
+      }
+    },
+    "The core does not support this operation yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ядро пока не поддерживает эту операцию."
+          }
+        }
+      }
+    },
+    "The local Stardust core is unavailable.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подключиться к локальному ядру Stardust."
+          }
+        }
+      }
+    },
+    "PCRE2 error at byte %lld: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PCRE2, байт %lld: %@"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
