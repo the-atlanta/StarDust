@@ -1,0 +1,17 @@
+{
+  "name": "@stardust/design-compare",
+  "description": "Automated visual comparison between the original Tauri/React launcher and the new GPUI launcher",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture:old": "node capture/capture-old.mjs",
+    "capture:new": "node capture/capture-new.mjs",
+    "compare": "uv run compare/compare.py",
+    "self-check": "./run.sh --self-check",
+    "old-only": "./run.sh --old-only",
+    "update-golden": "./run.sh --update-golden"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}

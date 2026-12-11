@@ -1,0 +1,11 @@
+[package]
+name = "stardust-telegram"
+description = "Telegram-сервис Stardust: 2FA, уведомления, доставка outbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

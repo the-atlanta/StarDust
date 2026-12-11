@@ -1,0 +1,331 @@
+{
+  "generatedAt": "2026-12-08T19:25:13Z",
+  "mode": "golden",
+  "a": "golden/old",
+  "b": "out/old",
+  "targetSize": [
+    1100,
+    700
+  ],
+  "maskTop": 0,
+  "thresholds": {
+    "ssim": 0.98,
+    "histogram": 0.98,
+    "edge": 0.8
+  },
+  "states": [
+    {
+      "state": "build",
+      "pass": true,
+      "metrics": {
+        "ssim": 1.0,
+        "histogram": 1.0,
+        "edge_f1": 1.0,
+        "mae": 0.0
+      },
+      "regions": {
+        "header": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "hero": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "content": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        }
+      },
+      "source": {
+        "a": {
+          "file": "golden/old/build.png",
+          "size": [
+            1100,
+            700
+          ]
+        },
+        "b": {
+          "file": "out/old/build.png",
+          "size": [
+            1100,
+            700
+          ]
+        }
+      },
+      "files": {
+        "side_by_side": "out/report-golden/build-side-by-side.png",
+        "diff_heatmap": "out/report-golden/build-diff.png",
+        "composite": "out/report-golden/build-compare.png"
+      }
+    },
+    {
+      "state": "login",
+      "pass": true,
+      "metrics": {
+        "ssim": 1.0,
+        "histogram": 1.0,
+        "edge_f1": 1.0,
+        "mae": 0.0
+      },
+      "regions": {
+        "header": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "hero": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "content": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        }
+      },
+      "source": {
+        "a": {
+          "file": "golden/old/login.png",
+          "size": [
+            1100,
+            700
+          ]
+        },
+        "b": {
+          "file": "out/old/login.png",
+          "size": [
+            1100,
+            700
+          ]
+        }
+      },
+      "files": {
+        "side_by_side": "out/report-golden/login-side-by-side.png",
+        "diff_heatmap": "out/report-golden/login-diff.png",
+        "composite": "out/report-golden/login-compare.png"
+      }
+    },
+    {
+      "state": "main",
+      "pass": true,
+      "metrics": {
+        "ssim": 1.0,
+        "histogram": 1.0,
+        "edge_f1": 1.0,
+        "mae": 0.0
+      },
+      "regions": {
+        "header": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "hero": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "content": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        }
+      },
+      "source": {
+        "a": {
+          "file": "golden/old/main.png",
+          "size": [
+            1100,
+            700
+          ]
+        },
+        "b": {
+          "file": "out/old/main.png",
+          "size": [
+            1100,
+            700
+          ]
+        }
+      },
+      "files": {
+        "side_by_side": "out/report-golden/main-side-by-side.png",
+        "diff_heatmap": "out/report-golden/main-diff.png",
+        "composite": "out/report-golden/main-compare.png"
+      }
+    },
+    {
+      "state": "onboarding",
+      "pass": true,
+      "metrics": {
+        "ssim": 1.0,
+        "histogram": 1.0,
+        "edge_f1": 1.0,
+        "mae": 0.0
+      },
+      "regions": {
+        "header": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "hero": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "content": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        }
+      },
+      "source": {
+        "a": {
+          "file": "golden/old/onboarding.png",
+          "size": [
+            1100,
+            700
+          ]
+        },
+        "b": {
+          "file": "out/old/onboarding.png",
+          "size": [
+            1100,
+            700
+          ]
+        }
+      },
+      "files": {
+        "side_by_side": "out/report-golden/onboarding-side-by-side.png",
+        "diff_heatmap": "out/report-golden/onboarding-diff.png",
+        "composite": "out/report-golden/onboarding-compare.png"
+      }
+    },
+    {
+      "state": "settings",
+      "pass": true,
+      "metrics": {
+        "ssim": 1.0,
+        "histogram": 1.0,
+        "edge_f1": 1.0,
+        "mae": 0.0
+      },
+      "regions": {
+        "header": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "hero": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "content": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        }
+      },
+      "source": {
+        "a": {
+          "file": "golden/old/settings.png",
+          "size": [
+            1100,
+            700
+          ]
+        },
+        "b": {
+          "file": "out/old/settings.png",
+          "size": [
+            1100,
+            700
+          ]
+        }
+      },
+      "files": {
+        "side_by_side": "out/report-golden/settings-side-by-side.png",
+        "diff_heatmap": "out/report-golden/settings-diff.png",
+        "composite": "out/report-golden/settings-compare.png"
+      }
+    },
+    {
+      "state": "settings-interface",
+      "pass": true,
+      "metrics": {
+        "ssim": 1.0,
+        "histogram": 1.0,
+        "edge_f1": 1.0,
+        "mae": 0.0
+      },
+      "regions": {
+        "header": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "hero": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        },
+        "content": {
+          "ssim": 1.0,
+          "histogram": 1.0,
+          "edge_f1": 1.0,
+          "mae": 0.0
+        }
+      },
+      "source": {
+        "a": {
+          "file": "golden/old/settings-interface.png",
+          "size": [
+            1100,
+            700
+          ]
+        },
+        "b": {
+          "file": "out/old/settings-interface.png",
+          "size": [
+            1100,
+            700
+          ]
+        }
+      },
+      "files": {
+        "side_by_side": "out/report-golden/settings-interface-side-by-side.png",
+        "diff_heatmap": "out/report-golden/settings-interface-diff.png",
+        "composite": "out/report-golden/settings-interface-compare.png"
+      }
+    }
+  ],
+  "summary": {
+    "states": 6,
+    "passed": 6,
+    "failed": 0,
+    "pass": true
+  },
+  "golden": "golden/old"
+}

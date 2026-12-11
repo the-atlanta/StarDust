@@ -1,0 +1,96 @@
+{
+  "updatedAt": "2026-12-08T19:25:07Z",
+  "source": "out/old",
+  "sourceManifest": {
+    "kind": "old",
+    "capturedAt": "2026-12-08T19:25:06.984Z",
+    "url": "http://localhost:1420/",
+    "viewport": {
+      "width": 1100,
+      "height": 700,
+      "deviceScaleFactor": 1
+    },
+    "states": [
+      {
+        "state": "onboarding",
+        "file": "/Volumes/Projects/stardust-mitsuki-kagamin/tools/design-compare/out/old/onboarding.png"
+      },
+      {
+        "state": "login",
+        "file": "/Volumes/Projects/stardust-mitsuki-kagamin/tools/design-compare/out/old/login.png"
+      },
+      {
+        "state": "main",
+        "file": "/Volumes/Projects/stardust-mitsuki-kagamin/tools/design-compare/out/old/main.png"
+      },
+      {
+        "state": "settings",
+        "file": "/Volumes/Projects/stardust-mitsuki-kagamin/tools/design-compare/out/old/settings.png"
+      },
+      {
+        "state": "settings-interface",
+        "file": "/Volumes/Projects/stardust-mitsuki-kagamin/tools/design-compare/out/old/settings-interface.png"
+      },
+      {
+        "state": "build",
+        "file": "/Volumes/Projects/stardust-mitsuki-kagamin/tools/design-compare/out/old/build.png"
+      }
+    ]
+  },
+  "states": [
+    {
+      "state": "build",
+      "file": "golden/old/build.png",
+      "size": [
+        1100,
+        700
+      ],
+      "sha256": "81bc43cefe01fa27a8e9cdcb7a2b3affb41ae7154212dd2441f0d398bed97e2c"
+    },
+    {
+      "state": "login",
+      "file": "golden/old/login.png",
+      "size": [
+        1100,
+        700
+      ],
+      "sha256": "4430f23846a1496f0383dac8aab13efb96b1d2eb241a4d0cd78af1a8cef2da08"
+    },
+    {
+      "state": "main",
+      "file": "golden/old/main.png",
+      "size": [
+        1100,
+        700
+      ],
+      "sha256": "64d186e0e803918a7ba831e442914da5307d8c8ef3a158ef05266a059001e387"
+    },
+    {
+      "state": "onboarding",
+      "file": "golden/old/onboarding.png",
+      "size": [
+        1100,
+        700
+      ],
+      "sha256": "608879aa433b4d8e8a8294422bbfa111013fee39623fa95b9f31650be7f2cb9c"
+    },
+    {
+      "state": "settings-interface",
+      "file": "golden/old/settings-interface.png",
+      "size": [
+        1100,
+        700
+      ],
+      "sha256": "7c8f60a75c2c175af2f143c7d337f1c72b6d21862a2a38c04bf1ae03614fb42b"
+    },
+    {
+      "state": "settings",
+      "file": "golden/old/settings.png",
+      "size": [
+        1100,
+        700
+      ],
+      "sha256": "1b534fb209faacde5eeec0aa8993486a60ea96de731ee4983c6924b0ee3f654a"
+    }
+  ]
+}
