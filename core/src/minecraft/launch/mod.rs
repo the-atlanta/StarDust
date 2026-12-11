@@ -2,7 +2,6 @@
 //! progress, watchdog по тройке процесса). Токен ygg идёт только в argv
 //! игры — никогда в логи, снапшоты и ошибки.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -21,7 +20,6 @@ use crate::minecraft::catalog::MinecraftCatalog;
 use crate::minecraft::crash_detect::{classify_exit, ExitInput, LaunchOutcome};
 use crate::minecraft::process_guard::{ProcessAlive, ProcessGuard};
 use crate::modpack::actor::{filter_manifest_for_profile, GameDirActor};
-use crate::modpack::manifest::ManifestFetcher;
 use crate::modpack::planner::resolve_conflicts;
 use crate::modpack::ModpackCore;
 use crate::operations::{OperationRegistry, WeightedProgress};
@@ -30,6 +28,8 @@ use crate::ports::clock::Clock;
 use crate::ports::file_system::FileSystem;
 use crate::ports::process::{ProcessRunner, SpawnSpec};
 use crate::settings::SettingsActor;
+
+mod game_log;
 
 pub const OFFLINE_STALE_LIMIT_MS: i64 = 7 * 24 * 3600 * 1000;
 
@@ -172,6 +172,10 @@ pub struct LaunchDeps {
     pub modpack: Arc<ModpackCore>,
     pub fs: Arc<dyn FileSystem>,
     pub paths: DataPaths,
+    /// `None` только в тестах: боевой запуск всегда идёт с инжектором.
+    pub agent: Option<Arc<agent::YggAgent>>,
+    /// Сторонние моды/паки (поведение оригинального лаунчера); `None` в тестах.
+    pub external: Option<Arc<external::ExternalMods>>,
     pub logs: Option<Arc<LogHub>>,
     pub diagnostics: Option<Arc<crate::diagnostics::CrashCollector>>,
 }
@@ -189,6 +193,9 @@ pub struct LaunchActor {
     inner: Arc<AsyncMutex<LaunchInnerState>>,
 }
 
+pub mod agent;
+pub mod external;
+mod external_scan;
 mod crash;
 mod exec;
 mod ops;
@@ -202,3 +209,5 @@ mod tests;
 mod tests2;
 #[cfg(test)]
 mod tests3;
+#[cfg(test)]
+mod tests_external;

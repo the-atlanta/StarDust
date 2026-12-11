@@ -224,10 +224,72 @@ impl GameDirActor {
         }
     }
 
+    /// Название и версия из jar на диске (включённого или отключённого).
+    pub async fn jar_meta(&self, key: &InstanceKey, path: &str) -> Option<(String, String)> {
+        self.jar_meta_full(key, path).await.map(|meta| (meta.name, meta.version))
+    }
+
+    /// Полные метаданные jar (с описанием) с диска инстанса.
+    pub async fn jar_meta_full(
+        &self,
+        key: &InstanceKey,
+        path: &str,
+    ) -> Option<crate::modpack::jar_meta::JarMeta> {
+        let base = self.paths.instance_dir(key);
+        for form in [base.join(path), base.join(dis_path(path))] {
+            if let Ok(bytes) = self.fs.read(&form).await {
+                return crate::modpack::jar_meta::read_meta(&bytes);
+            }
+        }
+        None
+    }
+
+    /// Фактический размер файла на диске (enabled- или disabled-форма).
+    pub async fn disk_size(&self, key: &InstanceKey, path: &str) -> Option<u64> {
+        let base = self.paths.instance_dir(key);
+        for form in [base.join(path), base.join(dis_path(path))] {
+            if let Ok(Some(meta)) = self.fs.metadata(&form).await {
+                if !meta.is_dir {
+                    return Some(meta.size);
+                }
+            }
+        }
+        None
+    }
+
     pub async fn is_present(&self, key: &InstanceKey, path: &str) -> Result<bool> {
         let base = self.paths.instance_dir(key);
         let enabled_form = base.join(path);
         let dis_form = base.join(dis_path(path));
         Ok(self.fs.exists(&enabled_form).await || self.fs.exists(&dis_form).await)
+    }
+
+    /// Файлы shaderpacks//resourcepacks/ на диске инстанса (включая
+    /// поставленные вручную/через Modrinth вне манифеста).
+    pub async fn list_pack_files_on_disk(&self, key: &InstanceKey) -> Vec<PackFileOnDisk> {
+        let base = self.paths.instance_dir(key);
+        let mut out = Vec::new();
+        for dir in ["shaderpacks", "resourcepacks"] {
+            let Ok(names) = self.fs.read_dir(&base.join(dir)).await else {
+                continue;
+            };
+            for name in names {
+                if name.starts_with('.') {
+                    continue;
+                }
+                let full = base.join(dir).join(&name);
+                if let Ok(Some(meta)) = self.fs.metadata(&full).await {
+                    if !meta.is_dir {
+                        out.push(PackFileOnDisk {
+                            kind: dir.to_string(),
+                            path: format!("{dir}/{name}"),
+                            size_bytes: meta.size,
+                        });
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        out
     }
 }

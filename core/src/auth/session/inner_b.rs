@@ -91,7 +91,15 @@ impl SessionInner {
             if self.cancelled(op_id) {
                 return Ok(PollOutcome::Cancelled);
             }
-            match self.api.challenge(&initial.challenge_id).await {
+            if let Some(tokens) = self.take_redeemed(op_id) {
+                return Ok(PollOutcome::Approved(tokens));
+            }
+            let status = self.api.challenge(&initial.challenge_id).await;
+            // Код мог погасить challenge, пока шёл запрос статуса.
+            if let Some(tokens) = self.take_redeemed(op_id) {
+                return Ok(PollOutcome::Approved(tokens));
+            }
+            match status {
                 Ok(dto) => {
                     if !dto.challenge_id.is_empty() {
                         self.challenges
@@ -137,7 +145,7 @@ impl SessionInner {
             let progress = (0.3 + (attempt as f64) * 0.05).min(0.9);
             self.set_phase(op_id, "auth.polling", progress);
             self.clock.sleep(backoff).await;
-            backoff = (backoff * 2).min(std::time::Duration::from_secs(10));
+            backoff = (backoff * 2).min(std::time::Duration::from_secs(3));
         }
     }
 }

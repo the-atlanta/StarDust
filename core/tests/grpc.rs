@@ -183,8 +183,8 @@ fn test_launch(
     fake: FakeHttpClient,
 ) -> stardust_core::minecraft::launch::LaunchActor {
     use stardust_core::downloader::DownloadPool;
-    use stardust_core::java::catalog::{JavaCatalogEntry, JavaVendor};
-    use stardust_core::java::resolver::JavaResolver;
+    
+    
     use stardust_core::minecraft::catalog::MinecraftCatalog;
     use stardust_core::minecraft::launch::{GameDirSyncPort, LaunchActor, LaunchDeps};
     use stardust_core::minecraft::process_guard::ProcessGuard;
@@ -230,7 +230,7 @@ fn test_launch(
         java,
         catalog,
         downloader: Arc::new(stardust_core::downloader::Downloader::new(
-            extended(&["maven.fabricmc.net", "maven.neoforged.net"]),
+            extended(&["maven.fabricmc.net", "meta.fabricmc.net", "maven.neoforged.net"]),
             fs.clone(),
             Arc::new(SystemClock),
             Arc::new(SystemIdGen),
@@ -252,6 +252,8 @@ fn test_launch(
         fs,
         paths: paths.clone(),
         logs: None,
+        agent: None,
+        external: None,
         diagnostics: None,
     })
 }
@@ -368,6 +370,7 @@ fn test_deps(dir: &PathBuf) -> CoreDeps {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -525,6 +528,7 @@ async fn subscribe_replays_from_cursor() {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -628,6 +632,7 @@ async fn readonly_data_dir_fallback_is_visible_in_logs() {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -746,6 +751,7 @@ async fn auth_login_operation_over_grpc() {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -868,6 +874,7 @@ async fn modpack_manifest_and_choices_over_grpc() {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -1058,6 +1065,7 @@ async fn sync_now_over_grpc_with_fakes() {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -1196,9 +1204,9 @@ async fn crash_flow_over_grpc_with_fakes() {
     fake.add_route("GET", "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", 200, hdr.clone(), vec![br#"{"versions":[{"id":"1.21.1","url":"https://piston-meta.mojang.com/v.json"}]}"#.to_vec()]);
     fake.add_route("GET", "https://piston-meta.mojang.com/v.json", 200, hdr.clone(), vec![br#"{"id":"1.21.1","mainClass":"Main","libraries":[],"assetIndex":{"url":"https://piston-data.mojang.com/assets.json"}}"#.to_vec()]);
     fake.add_route("GET", "https://piston-data.mojang.com/assets.json", 200, hdr.clone(), vec![br#"{"objects":{}}"#.to_vec()]);
+    fake.add_route("GET", "https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.9/profile/json", 200, vec![], vec![br#"{"mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","libraries":[{"name":"net.fabricmc:fabric-loader:0.16.9","url":"https://maven.fabricmc.net/"}]}"#.to_vec()]);
     for (url, content) in [
         ("https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar", b"fabric-loader-jar".as_slice()),
-        ("https://maven.fabricmc.net/net/fabricmc/intermediary/1.21.1/intermediary-1.21.1.jar", b"intermediary-jar".as_slice()),
     ] {
         fake.add_route("GET", &format!("{url}.sha1"), 200, vec![], vec![sha1_hex(content).into_bytes()]);
         fake.add_route("GET", url, 200, vec![], vec![content.to_vec()]);
@@ -1262,7 +1270,7 @@ async fn crash_flow_over_grpc_with_fakes() {
         java: java.clone(),
         catalog,
         downloader: Arc::new(stardust_core::downloader::Downloader::new(
-            backend_for(&["maven.fabricmc.net", "maven.neoforged.net"]),
+            backend_for(&["maven.fabricmc.net", "meta.fabricmc.net", "maven.neoforged.net"]),
             fs.clone(), Arc::new(SystemClock), Arc::new(SystemIdGen),
             Arc::new(DownloadPool::new(4)),
         )),
@@ -1279,6 +1287,8 @@ async fn crash_flow_over_grpc_with_fakes() {
         fs: fs.clone(),
         paths: paths.clone(),
         logs: None,
+        agent: None,
+        external: None,
         diagnostics: Some(collector.clone()),
     });
     let settings_actor = SettingsActor::spawn(fs.clone(), paths.settings());
@@ -1287,6 +1297,7 @@ async fn crash_flow_over_grpc_with_fakes() {
         map: stardust_core::map::MapProxy::new(test_backend_for_map(), settings_actor.clone()),
         backend: test_backend_for_map(),
         server_url: "http://127.0.0.1:8080".to_string(),
+        auth_url: "http://127.0.0.1:8080".to_string(),
         server_api_legacy: true,
         demo_mode: false,
         registry: registry.clone(),
@@ -1709,6 +1720,158 @@ async fn passkey_live_backend_not_implemented() {
     // Telegram-вход (passwordless) при этом не сломан — живой путь.
     let session = auth.get_session(Empty {}).await.expect("session").into_inner();
     assert!(!session.authenticated, "live без логина сессии нет");
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_api_surfaces_over_grpc_in_demo() {
+    use stardust_core::proto::account_service_client::AccountServiceClient;
+    use stardust_core::proto::diagnostics_service_client::DiagnosticsServiceClient;
+    use stardust_core::proto::minecraft_service_client::MinecraftServiceClient;
+    use stardust_core::proto::modpack_service_client::ModpackServiceClient;
+    use stardust_core::proto::{PasswordlessRequest, SettingsPatch};
+
+    let dir = temp_dir("new-apis-demo");
+    let mut deps = test_deps(&dir);
+    deps.demo_mode = true;
+    let (addr, shutdown_tx, server) = start_server_with_deps(deps).await;
+    let url = format!("http://{addr}");
+    let channel = tonic::transport::Channel::from_shared(url)
+        .expect("url")
+        .connect()
+        .await
+        .expect("connect");
+
+    // Installed Java list: фикстуры demo с версиями и источниками.
+    let mut minecraft = MinecraftServiceClient::new(channel.clone());
+    let java = minecraft
+        .list_java_runtimes(Empty {})
+        .await
+        .expect("list java")
+        .into_inner();
+    assert_eq!(java.runtimes.len(), 3);
+    assert_eq!(java.runtimes[0].source, "managed");
+    assert_eq!(java.runtimes[0].version_string, "21.0.5");
+    assert_eq!(java.runtimes[2].source, "system");
+
+    // Шейдеры/ресурспаки инстанса (demo).
+    let mut modpack = ModpackServiceClient::new(channel.clone());
+    let packs = modpack
+        .list_pack_files(GetInstanceRequest {
+            server_id: "srv".to_string(),
+            build_key: "main".to_string(),
+            loader: "fabric".to_string(),
+            channel: "stable".to_string(),
+        })
+        .await
+        .expect("list packs")
+        .into_inner();
+    assert_eq!(packs.files.len(), 2);
+    assert_eq!(packs.files[0].kind, "shaderpacks");
+    assert!(packs.files[0].in_manifest);
+    assert_eq!(packs.files[0].size_bytes, Some(8_400_000));
+
+    // Crash history: дата + severity + summary у demo-записи.
+    let mut diagnostics = DiagnosticsServiceClient::new(channel.clone());
+    let history = diagnostics
+        .get_crash_analysis_history(Empty {})
+        .await
+        .expect("crash history")
+        .into_inner();
+    assert_eq!(history.entries.len(), 1);
+    assert_eq!(history.entries[0].severity, "high");
+    assert!(history.entries[0].recorded_at_ms > 0);
+    assert!(!history.entries[0].summary.is_empty());
+
+    // Последний заход из профиля аккаунта.
+    let mut account = AccountServiceClient::new(channel.clone());
+    let profile = account.get_profile(Empty {}).await.expect("profile").into_inner();
+    assert_eq!(profile.last_joined_at.as_deref(), Some("2026-12-08T14:20:00+03:00"));
+    assert_eq!(profile.playtime_secs, Some(36_000));
+
+    // Память/Java/прокси персистятся в настройках ядра.
+    let mut settings = SettingsServiceClient::new(channel.clone());
+    let updated = settings
+        .update_settings(SettingsPatch {
+            memory_mb: Some(6144),
+            java_provider: Some("system".to_string()),
+            proxy_type: Some("builtin".to_string()),
+            ..Default::default()
+        })
+        .await
+        .expect("patch settings")
+        .into_inner();
+    assert_eq!(updated.memory_mb, 6144);
+    assert_eq!(updated.java_provider, "system");
+    assert_eq!(updated.proxy_type, "builtin");
+
+    // Сброс пароля: challenge_id виден клиенту в снапшоте операции.
+    let mut auth = AuthServiceClient::new(channel.clone());
+    let started = auth
+        .start_password_reset(PasswordlessRequest { username: "DemoPlayer".to_string() })
+        .await
+        .expect("start reset")
+        .into_inner();
+    let mut stream = auth
+        .subscribe_operation(SubscribeOperationRequest {
+            operation_id: started.operation_id.clone(),
+            from_seq: 0,
+        })
+        .await
+        .expect("subscribe reset")
+        .into_inner();
+    let mut challenge = None;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while challenge.is_none() && tokio::time::Instant::now() < deadline {
+        match tokio::time::timeout(Duration::from_secs(1), stream.next()).await {
+            Ok(Some(Ok(snap))) => challenge = snap.challenge_id,
+            Ok(Some(Err(_))) | Ok(None) => break,
+            Err(_) => {}
+        }
+    }
+    assert_eq!(challenge.as_deref(), Some("demo-reset-challenge"));
+
+    stop_server(shutdown_tx, server).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crash_history_falls_back_to_local_reports_without_server_endpoint() {
+    use stardust_core::proto::diagnostics_service_client::DiagnosticsServiceClient;
+
+    let (addr, dir, shutdown_tx, server) = start_test_server("crash-local").await;
+    // Локальный crash-report в инстансе (серверный /api/crash-history в
+    // live-тесте недоступен: сессии нет, бэкенд фейковый и молчит).
+    let reports = dir.join("instances/s1/main/fabric/crash-reports");
+    std::fs::create_dir_all(&reports).expect("crash-reports dir");
+    std::fs::write(
+        reports.join("crash-2026-12-08_14.20.33-client.txt"),
+        b"---- report ----\njava.lang.IllegalStateException: broken widget\n",
+    )
+    .expect("crash report file");
+
+    let url = format!("http://{addr}");
+    let channel = tonic::transport::Channel::from_shared(url)
+        .expect("url")
+        .connect()
+        .await
+        .expect("connect");
+    let mut diagnostics = DiagnosticsServiceClient::new(channel);
+    let history = diagnostics
+        .get_crash_analysis_history(Empty {})
+        .await
+        .expect("crash history")
+        .into_inner();
+    assert_eq!(history.unavailable_reason, "crash_history.local_only");
+    assert_eq!(history.entries.len(), 1);
+    let entry = &history.entries[0];
+    assert_eq!(entry.source, "local");
+    assert_eq!(entry.status, "local");
+    assert_eq!(entry.severity, "", "AI-разбора у локальной записи нет");
+    assert_eq!(entry.summary, "java.lang.IllegalStateException: broken widget");
+    assert!(entry.recorded_at_ms > 0, "дата из mtime/имени файла: {}", entry.recorded_at_ms);
+
     stop_server(shutdown_tx, server).await;
     let _ = std::fs::remove_dir_all(&dir);
 }

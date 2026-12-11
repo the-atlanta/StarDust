@@ -14,10 +14,6 @@ pub struct InstanceKey {
 }
 
 impl InstanceKey {
-    pub fn to_string(&self) -> String {
-        format!("{}/{}/{}", self.server_id, self.build_key, self.loader)
-    }
-
     /// Сегмент пути из недоверенных данных манифеста: непустой, без
     /// `/`, `\`, `..`, NUL (hostile-path граница, design §9.2).
     pub fn validate_segment(s: &str) -> Result<()> {
@@ -39,7 +35,7 @@ impl InstanceKey {
 
 impl fmt::Display for InstanceKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.to_string())
+        write!(f, "{}/{}/{}", self.server_id, self.build_key, self.loader)
     }
 }
 
@@ -105,6 +101,16 @@ impl DataPaths {
             .join("java")
             .join(vendor)
             .join(major.to_string())
+    }
+
+    /// Pre-core layout used by the legacy launcher installs:
+    /// `<root>/runtime/<vendor>/java-<major>`. Probed as a fallback so
+    /// an existing managed runtime is reused instead of re-downloaded.
+    pub fn legacy_java_runtime_dir(&self, vendor: &str, major: u32) -> PathBuf {
+        self.root
+            .join("runtime")
+            .join(vendor)
+            .join(format!("java-{major}"))
     }
 
     pub fn logs_dir(&self) -> PathBuf {

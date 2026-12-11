@@ -3,14 +3,12 @@ use std::path::PathBuf;
 use super::*;
 use crate::auth::api::AuthApi;
 use crate::backend::{AllowlistPolicy, BackendClient};
-use crate::logs::LogFilter;
 use crate::operations::OperationSnapshotDomain;
 use crate::ports::clock::ManualClock;
 use crate::ports::fake::{
     FakeDnsResolver, FakeFileSystem, FakeHttpClient, InMemoryLocalStore, InMemorySecretStore,
 };
 use crate::ports::idgen::DeterministicIdGen;
-use crate::ports::secret::SecretStore as _;
 
 pub(super) fn hdr() -> Vec<(String, String)> {
     vec![("content-type".to_string(), "application/json".to_string())]

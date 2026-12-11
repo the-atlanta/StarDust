@@ -1,26 +1,7 @@
 use super::*;
-use crate::auth::session::SessionActor;
-use crate::backend::{AllowlistPolicy, BackendClient};
-use crate::downloader::{DownloadPool, Downloader};
-use crate::java::catalog::JavaCatalogEntry;
-use crate::java::resolver::JavaResolver;
-use crate::java::JavaVendor;
-use crate::modpack::actor::{GameDirActor, SyncDeps};
 use crate::modpack::manifest::{
-    FileSide, LoaderKindDomain, ManifestFetcher, ManifestFile, ManifestSource as FetchSource,
+    LoaderKindDomain, ManifestSource as FetchSource,
 };
-use crate::modpack::sha_index::ShaIndexStore;
-use crate::modpack::ModpackCore;
-use crate::ports::clock::ManualClock;
-use crate::ports::fake::{
-    FakeDnsResolver, FakeFileSystem, FakeHttpClient, FakeProcessRunner, InMemoryLocalStore,
-    InMemorySecretStore,
-};
-use crate::ports::idgen::DeterministicIdGen;
-use crate::ports::secret::SecretStore as _;
-use sha1::{Digest as _, Sha1};
-use std::net::IpAddr;
-use std::path::PathBuf;
 
 use super::tests::*;
 use super::tests2::launch_harness;
@@ -146,20 +127,6 @@ async fn launch_gates_block_before_downloads() {
         .unwrap_err();
     assert_eq!(err.kind, ErrorKind::Banned);
     assert_eq!(err.code, "launch.banned");
-
-    // External-blocked маркер.
-    let h = launch_harness(happy_manifest(), &[("mods/a.jar", b"content-a"), ("mods/opt.jar", b"content-opt")], false, None).await;
-    let base = h.paths.instance_dir(&launch_key("fabric"));
-    h.fs.seed_file(base.join("external-blocked.json"), b"{\"blocked\":[\"mods/x.jar\"]}".to_vec());
-    let err = h
-        .actor
-        .launch(LaunchRequestDomain {
-            instance_key: launch_key("fabric"),
-            channel: "stable".to_string(),
-        })
-        .await
-        .unwrap_err();
-    assert_eq!(err.code, "launch.external_blocked");
 
     // Неподдерживаемый загрузчик.
     let quilt = launch_manifest(

@@ -2,7 +2,9 @@
 //! → PNG с `textures.minecraft.net`, только по пути хэша) с файловым
 //! кешем ядра по хэшу текстуры; иконки предметов — item_icon.
 
+mod account;
 pub mod item_icon;
+mod markup;
 pub mod png;
 
 use std::sync::Arc;

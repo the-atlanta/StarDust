@@ -24,28 +24,14 @@ pub(super) fn _unused_types_linked() {
 
 // ---- Гейты и happy-path на фейках (Step 7) ----
 
-use crate::auth::session::SessionActor;
-use crate::backend::{AllowlistPolicy, BackendClient};
-use crate::downloader::{DownloadPool, Downloader};
-use crate::java::catalog::JavaCatalogEntry;
-use crate::java::resolver::JavaResolver;
-use crate::java::JavaVendor;
-use crate::modpack::actor::{GameDirActor, SyncDeps};
 use crate::modpack::manifest::{
-    FileSide, LoaderKindDomain, ManifestFetcher, ManifestFile, ManifestSource as FetchSource,
+    FileSide, LoaderKindDomain, ManifestFile,
 };
-use crate::modpack::sha_index::ShaIndexStore;
-use crate::modpack::ModpackCore;
 use crate::ports::clock::ManualClock;
 use crate::ports::fake::{
-    FakeDnsResolver, FakeFileSystem, FakeHttpClient, FakeProcessRunner, InMemoryLocalStore,
-    InMemorySecretStore,
+    FakeFileSystem, FakeHttpClient, FakeProcessRunner,
 };
-use crate::ports::idgen::DeterministicIdGen;
-use crate::ports::secret::SecretStore as _;
 use sha1::{Digest as _, Sha1};
-use std::net::IpAddr;
-use std::path::PathBuf;
 
 pub(super) fn sha1_hex(bytes: &[u8]) -> String {
     Sha1::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
@@ -63,6 +49,7 @@ pub(super) fn launch_manifest(loader: LoaderKindDomain, files: Vec<ManifestFile>
         profiles: Vec::new(),
         cdn_hosts: vec!["cdn.example".to_string()],
         external_mod_policy: crate::modpack::manifest::ExternalModPolicy::AuditOnly,
+        block_rules: Vec::new(),
         jvm_policy: None,
     }
 }

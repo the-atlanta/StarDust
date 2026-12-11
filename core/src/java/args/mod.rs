@@ -169,15 +169,50 @@ pub fn validate_jvm_args(args: &[String], policy: &JvmArgPolicy) -> Result<()> {
     Ok(())
 }
 
+pub const JVM_NON_PROXY_HOSTS: &str = "localhost|127.*|[::1]";
+pub const JVM_PROXY_HOST: &str = "assets.zeragorn.xyz";
+
+/// JVM-аргументы прокси игры по образцу оригинального лаунчера
+/// (`jvm_proxy_args`): none|system|builtin|builtin_socks; неизвестное
+/// значение трактуется как none (клиент пишет только известные).
+pub fn proxy_jvm_args(proxy_type: &str) -> Vec<String> {
+    let mut args = vec![
+        format!("-Djava.net.useSystemProxies={}", proxy_type == "system"),
+        format!("-Dhttp.nonProxyHosts={JVM_NON_PROXY_HOSTS}"),
+        format!("-DsocksNonProxyHosts={JVM_NON_PROXY_HOSTS}"),
+    ];
+    match proxy_type {
+        "builtin" => args.extend([
+            format!("-Dhttp.proxyHost={JVM_PROXY_HOST}"),
+            "-Dhttp.proxyPort=3128".to_string(),
+            format!("-Dhttps.proxyHost={JVM_PROXY_HOST}"),
+            "-Dhttps.proxyPort=3128".to_string(),
+        ]),
+        "builtin_socks" => args.extend([
+            format!("-DsocksProxyHost={JVM_PROXY_HOST}"),
+            "-DsocksProxyPort=1080".to_string(),
+            "-DsocksProxyVersion=5".to_string(),
+        ]),
+        _ => {}
+    }
+    args
+}
+
 pub struct BuildArgsInput<'a> {
     pub major: u32,
     pub collector: GcCollector,
     pub preset: JvmPreset,
+    /// Явная память из настроек (МБ); 0 — решает пресет.
+    pub memory_mb: u32,
+    /// Тип прокси игры (см. proxy_jvm_args).
+    pub proxy_type: &'a str,
     pub custom_args: &'a [String],
     pub policy: &'a JvmArgPolicy,
     pub classpath: Vec<PathBuf>,
     pub natives_path: PathBuf,
     pub authlib_injector: Option<PathBuf>,
+    /// Аргументы из version.json, профиля загрузчика и инжектора.
+    pub extra_jvm: &'a [String],
     pub main_class: String,
     pub game_args: &'a [String],
 }
@@ -189,12 +224,22 @@ pub fn build_jvm_args(input: &BuildArgsInput) -> Result<Vec<String>> {
     let merged = merge_policy(Some(input.policy));
     validate_jvm_args(input.custom_args, &merged)?;
 
+    let xmx_mb = if input.memory_mb > 0 {
+        input.memory_mb
+    } else {
+        input.preset.xmx_mb()
+    };
+    let xms_mb = input.preset.xms_mb().min(xmx_mb).max(1);
     let mut args = vec![
-        format!("-Xms{}m", input.preset.xms_mb()),
-        format!("-Xmx{}m", input.preset.xmx_mb()),
+        format!("-Xms{xms_mb}m"),
+        format!("-Xmx{xmx_mb}m"),
         input.collector.jvm_flag().to_string(),
         format!("-Djava.library.path={}", input.natives_path.display()),
     ];
+    args.extend(proxy_jvm_args(input.proxy_type));
+    args.extend(input.extra_jvm.iter().cloned());
+    // Пользовательские JVM-аргументы — до main class, иначе уходят в игру.
+    args.extend(input.custom_args.iter().cloned());
     if !input.classpath.is_empty() {
         let separator = if cfg!(windows) { ";" } else { ":" };
         let joined = input
@@ -211,7 +256,6 @@ pub fn build_jvm_args(input: &BuildArgsInput) -> Result<Vec<String>> {
     }
     args.push(input.main_class.clone());
     args.extend(input.game_args.iter().cloned());
-    args.extend(input.custom_args.iter().cloned());
     let _ = input.major;
     Ok(args)
 }

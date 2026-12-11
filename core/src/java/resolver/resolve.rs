@@ -30,8 +30,9 @@ impl JavaResolver {
         Self { fs, downloader, paths, runner, entries, system_paths }
     }
 
-    async fn probe(&self, java_bin: &Path) -> Option<(u32, String, String)> {
+    pub(super) async fn probe(&self, java_bin: &Path) -> Option<(u32, String, String)> {
         let spec = SpawnSpec {
+            output: None,
             argv: vec![java_bin.to_string_lossy().into_owned(), "--version".to_string()],
             env: Vec::new(),
             cwd: PathBuf::from("/"),
@@ -65,9 +66,14 @@ impl JavaResolver {
         }
     }
 
-    async fn managed_runtime(&self, vendor: JavaVendor, major: u32) -> Result<Option<JavaRuntime>> {
-        let dir = self.paths.java_runtime_dir(vendor.dir_name(), major);
-        let bin = java_bin_in(&dir);
+    pub(super) async fn managed_runtime(&self, vendor: JavaVendor, major: u32) -> Result<Option<JavaRuntime>> {
+        // New layout first, then the legacy launcher's runtime layout.
+        let bin = java_bin_in(&self.paths.java_runtime_dir(vendor.dir_name(), major));
+        let bin = if self.fs.exists(&bin).await {
+            bin
+        } else {
+            java_bin_in(&self.paths.legacy_java_runtime_dir(vendor.dir_name(), major))
+        };
         if !self.fs.exists(&bin).await {
             return Ok(None);
         }
@@ -87,7 +93,7 @@ impl JavaResolver {
         }))
     }
 
-    async fn download_managed(&self, entry: &JavaCatalogEntry) -> Result<JavaRuntime> {
+    pub(super) async fn download_managed(&self, entry: &JavaCatalogEntry) -> Result<JavaRuntime> {
         let dest_dir = self
             .paths
             .java_runtime_dir(entry.vendor.dir_name(), entry.major);

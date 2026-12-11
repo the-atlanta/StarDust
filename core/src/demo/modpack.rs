@@ -10,9 +10,9 @@ use super::{start_demo_operation, subscribe_operation_stream, OperationStream, D
 use crate::operations::OperationRegistry;
 use crate::proto::modpack_service_server::ModpackService;
 use crate::proto::{
-    Empty, GetInstanceRequest, ManifestState, ModChoiceInfo, ModChoicesResponse,
-    OperationStarted, SelectProfileRequest, SetModEnabledRequest, SetModEnabledResponse,
-    SubscribeOperationRequest, SyncNowRequest,
+    Empty, GetInstanceRequest, ListPackFilesResponse, ManifestState, ModChoiceInfo,
+    ModChoicesResponse, OperationStarted, PackFileInfo, SelectProfileRequest,
+    SetModEnabledRequest, SetModEnabledResponse, SubscribeOperationRequest, SyncNowRequest,
 };
 
 struct DemoChoices {
@@ -20,10 +20,10 @@ struct DemoChoices {
     generation: u64,
 }
 
-const DEMO_MODS: [(&str, &str); 3] = [
-    ("sodium", "mods/sodium.jar"),
-    ("voxy", "mods/voxy.jar"),
-    ("distant_horizons", "mods/distant_horizons.jar"),
+const DEMO_MODS: [(&str, &str, u64, &str); 3] = [
+    ("sodium", "mods/sodium.jar", 1_900_000, "Современный рендер-движок: выше FPS"),
+    ("voxy", "mods/voxy.jar", 4_200_000, "Бесконечная дальность прорисовки"),
+    ("distant_horizons", "mods/distant_horizons.jar", 3_100_000, "LOD-ландшафт вдали"),
 ];
 
 #[derive(Clone)]
@@ -39,7 +39,7 @@ impl DemoModpackService {
             choices: Arc::new(Mutex::new(DemoChoices {
                 enabled: DEMO_MODS
                     .iter()
-                    .map(|(id, _)| (id.to_string(), true))
+                    .map(|(id, _, _, _)| (id.to_string(), true))
                     .collect(),
                 generation: 1,
             })),
@@ -73,11 +73,16 @@ impl ModpackService for DemoModpackService {
         let guard = self.choices.lock().await;
         let choices = DEMO_MODS
             .iter()
-            .map(|(mod_id, path)| ModChoiceInfo {
+            .map(|(mod_id, path, size, description)| ModChoiceInfo {
+                optional: true,
+                display_name: String::new(),
+                version: String::new(),
                 mod_id: mod_id.to_string(),
                 path: path.to_string(),
                 enabled: guard.enabled.get(*mod_id).copied().unwrap_or(true),
                 present: true,
+                size_bytes: Some(*size),
+                description: description.to_string(),
             })
             .collect();
         Ok(Response::new(ModChoicesResponse {
@@ -102,6 +107,30 @@ impl ModpackService for DemoModpackService {
 
     async fn select_profile(&self, _request: Request<SelectProfileRequest>) -> Result<Response<Empty>, Status> {
         Ok(Response::new(Empty {}))
+    }
+
+    async fn list_pack_files(
+        &self,
+        _request: Request<GetInstanceRequest>,
+    ) -> Result<Response<ListPackFilesResponse>, Status> {
+        Ok(Response::new(ListPackFilesResponse {
+            files: vec![
+                PackFileInfo {
+                    kind: "shaderpacks".to_string(),
+                    path: "shaderpacks/demo-shaders.zip".to_string(),
+                    file_name: "demo-shaders.zip".to_string(),
+                    size_bytes: Some(8_400_000),
+                    in_manifest: true,
+                },
+                PackFileInfo {
+                    kind: "resourcepacks".to_string(),
+                    path: "resourcepacks/demo-pack.zip".to_string(),
+                    file_name: "demo-pack.zip".to_string(),
+                    size_bytes: Some(2_300_000),
+                    in_manifest: false,
+                },
+            ],
+        }))
     }
 
     async fn sync_now(&self, _request: Request<SyncNowRequest>) -> Result<Response<OperationStarted>, Status> {

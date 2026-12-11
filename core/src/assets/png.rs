@@ -155,6 +155,21 @@ pub fn crop_head_png(png: &[u8]) -> Option<Vec<u8>> {
         let start = y * stride + 8 * 4;
         cropped.extend_from_slice(&decoded.rgba[start..start + 8 * 4]);
     }
+    // Шапка (второй слой, x=40..48) поверх лица. В старых 64×32 скинах она
+    // часто залита сплошным цветом — такую не накладываем.
+    let hat: Vec<&[u8]> = (8..16)
+        .flat_map(|y| decoded.rgba[y * stride + 40 * 4..].chunks_exact(4).take(8))
+        .collect();
+    let legacy_fill = decoded.height * 2 == decoded.width && hat.iter().all(|p| p[3] == 255);
+    if decoded.width >= 64 && !legacy_fill {
+        for (face, hat) in cropped.chunks_exact_mut(4).zip(hat) {
+            let a = u32::from(hat[3]);
+            for c in 0..3 {
+                face[c] = ((u32::from(hat[c]) * a + u32::from(face[c]) * (255 - a)) / 255) as u8;
+            }
+            face[3] = face[3].max(hat[3]);
+        }
+    }
     Some(encode_rgba(8, 8, &cropped))
 }
 
@@ -175,6 +190,12 @@ mod tests {
             px[2] = 200;
             px[3] = 255;
         }
+        // Шапка прозрачна, кроме одного пикселя: он ложится поверх лица.
+        for y in 8..16 {
+            for x in 40..48 {
+                rgba[(y * 64 + x) * 4 + 3] = if (x, y) == (41, 8) { 255 } else { 0 };
+            }
+        }
         let png = encode_rgba(64, 64, &rgba);
         assert_eq!(&png[..8], &PNG_SIGNATURE);
         assert_eq!(png_dimensions(&png), Some((64, 64)));
@@ -185,5 +206,7 @@ mod tests {
         let cropped = decode_rgba8(&head).unwrap();
         let orig_px = &orig.rgba[(8 * 64 + 8) * 4..(8 * 64 + 8) * 4 + 4];
         assert_eq!(&cropped.rgba[0..4], orig_px);
+        let hat_px = &orig.rgba[(8 * 64 + 41) * 4..(8 * 64 + 41) * 4 + 4];
+        assert_eq!(&cropped.rgba[4..8], hat_px);
     }
 }

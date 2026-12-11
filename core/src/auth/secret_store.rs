@@ -37,7 +37,7 @@ fn platform_attempt(
 ) -> Option<Arc<dyn SecretStore>> {
     #[cfg(target_os = "macos")]
     {
-        match KeychainSecretStore::new() {
+        match KeychainSecretStore::new(keychain_service(paths)) {
             Ok(store) => return Some(Arc::new(store)),
             Err(()) => {
                 tracing::warn!(
@@ -70,6 +70,20 @@ fn platform_attempt(
     }
     #[allow(unreachable_code)]
     None
+}
+
+/// Имя сервиса Keychain для data_dir. Только штатный каталог пишет в общий
+/// сервис: тестовое/временное ядро не должно перетирать чужую сессию.
+pub fn keychain_service(paths: &DataPaths) -> String {
+    use sha1::{Digest, Sha1};
+    let default = directories::ProjectDirs::from("com", "stardust", "launcher")
+        .map(|dirs| dirs.data_dir().to_path_buf());
+    if default.as_deref() == Some(paths.root.as_path()) {
+        return "com.stardust.launcher".to_string();
+    }
+    let hash = Sha1::digest(paths.root.to_string_lossy().as_bytes());
+    let suffix: String = hash.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    format!("com.stardust.launcher.{suffix}")
 }
 
 pub fn secret_store_for_platform(
@@ -130,23 +144,19 @@ pub(crate) fn b64_decode(text: &str) -> Option<Vec<u8>> {
 
 #[cfg(target_os = "macos")]
 pub struct KeychainSecretStore {
-    service: &'static str,
+    service: String,
 }
 
-#[cfg(target_os = "macos")]
-const KEYCHAIN_SERVICE: &str = "com.stardust.launcher";
 #[cfg(target_os = "macos")]
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 
 #[cfg(target_os = "macos")]
 impl KeychainSecretStore {
-    pub fn new() -> std::result::Result<Self, ()> {
-        let store = Self {
-            service: KEYCHAIN_SERVICE,
-        };
+    pub fn new(service: String) -> std::result::Result<Self, ()> {
+        let store = Self { service };
         // Проба при инициализации: отсутствующий элемент — норма,
         // остальные ошибки Keychain означают недоступность стора.
-        match security_framework::passwords::get_generic_password(store.service, "__probe__") {
+        match security_framework::passwords::get_generic_password(&store.service, "__probe__") {
             Ok(_) => Ok(store),
             Err(err) if err.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(store),
             Err(_) => Err(()),
@@ -162,7 +172,7 @@ impl SecretStore for KeychainSecretStore {
     }
 
     async fn get(&self, key: &str) -> Result<Option<String>> {
-        match security_framework::passwords::get_generic_password(self.service, key) {
+        match security_framework::passwords::get_generic_password(&self.service, key) {
             Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| {
                 DomainError::new(ErrorKind::CoreDegradedSecretStore, "secret.keychain_read", false)
             }),
@@ -176,14 +186,21 @@ impl SecretStore for KeychainSecretStore {
     }
 
     async fn set(&self, key: &str, value: &str) -> Result<()> {
-        security_framework::passwords::set_generic_password(self.service, key, value.as_bytes())
+        use security_framework::passwords::{delete_generic_password, set_generic_password};
+        // Элемент, записанный другой сборкой неподписанного ядра, Keychain не
+        // даёт обновить: пересоздаём его (старое значение всё равно нечитаемо).
+        set_generic_password(&self.service, key, value.as_bytes())
+            .or_else(|_| {
+                let _ = delete_generic_password(&self.service, key);
+                set_generic_password(&self.service, key, value.as_bytes())
+            })
             .map_err(|_| {
                 DomainError::new(ErrorKind::CoreDegradedSecretStore, "secret.keychain_write", false)
             })
     }
 
     async fn delete(&self, key: &str) -> Result<()> {
-        match security_framework::passwords::delete_generic_password(self.service, key) {
+        match security_framework::passwords::delete_generic_password(&self.service, key) {
             Ok(()) => Ok(()),
             Err(err) if err.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
             Err(_) => Err(DomainError::new(
@@ -229,6 +246,16 @@ mod tests {
         assert_eq!(store.get("token").await.unwrap(), Some("secret-value".to_string()));
         store.delete("token").await.unwrap();
         assert_eq!(store.get("token").await.unwrap(), None);
+    }
+
+    #[test]
+    fn only_the_default_data_dir_uses_the_shared_keychain_service() {
+        let temp = keychain_service(&DataPaths::new(PathBuf::from("/tmp/a")));
+        assert_ne!(temp, "com.stardust.launcher");
+        assert_ne!(temp, keychain_service(&DataPaths::new(PathBuf::from("/tmp/b"))));
+        let default = directories::ProjectDirs::from("com", "stardust", "launcher").unwrap();
+        let paths = DataPaths::new(default.data_dir().to_path_buf());
+        assert_eq!(keychain_service(&paths), "com.stardust.launcher");
     }
 
     #[test]

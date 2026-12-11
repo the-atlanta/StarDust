@@ -12,8 +12,8 @@ use super::{start_demo_operation, subscribe_operation_stream, OperationStream};
 use crate::operations::OperationRegistry;
 use crate::proto::minecraft_service_server::MinecraftService;
 use crate::proto::{
-    CancelLaunchRequest, Empty, GameState, JavaState, LaunchRequest, OperationStarted,
-    PrepareLaunchResponse, SubscribeOperationRequest,
+    CancelLaunchRequest, Empty, GameState, JavaState, LaunchRequest, ListJavaRuntimesResponse,
+    OperationStarted, PrepareLaunchResponse, SubscribeOperationRequest,
 };
 
 struct DemoGame {
@@ -60,6 +60,8 @@ impl DemoMinecraftService {
             major: 21,
             path: "/demo/java/bin/java".to_string(),
             cve_warning: None,
+            version_string: "21.0.5".to_string(),
+            source: "managed".to_string(),
         }
     }
 }
@@ -118,6 +120,31 @@ impl MinecraftService for DemoMinecraftService {
 
     async fn get_java_state(&self, _request: Request<Empty>) -> Result<Response<JavaState>, Status> {
         Ok(Response::new(Self::java_state()))
+    }
+
+    async fn list_java_runtimes(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<ListJavaRuntimesResponse>, Status> {
+        Ok(Response::new(ListJavaRuntimesResponse {
+            runtimes: vec![
+                Self::java_state(),
+                JavaState {
+                    vendor: "corretto".to_string(),
+                    path: "/demo/java/corretto/bin/java".to_string(),
+                    version_string: "21.0.4".to_string(),
+                    ..Self::java_state()
+                },
+                JavaState {
+                    vendor: "openjdk".to_string(),
+                    major: 17,
+                    path: "/usr/bin/java".to_string(),
+                    version_string: "17.0.12".to_string(),
+                    source: "system".to_string(),
+                    ..Self::java_state()
+                },
+            ],
+        }))
     }
 
     async fn ensure_java(&self, _request: Request<LaunchRequest>) -> Result<Response<JavaState>, Status> {

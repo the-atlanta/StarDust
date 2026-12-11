@@ -3,6 +3,8 @@
 //! решение владельца №2). Zip-записи natives валидируются от traversal
 //! до распаковки (Review Focus п.4).
 
+#[cfg(test)]
+use self::paths::sha1_hex;
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -26,11 +28,22 @@ pub struct LibraryEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientJar {
+    pub url: String,
+    pub sha1: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VersionJson {
     pub id: String,
     pub main_class: String,
     pub libraries: Vec<LibraryEntry>,
     pub assets_index_url: String,
+    pub asset_index_id: String,
+    pub client: Option<ClientJar>,
+    /// `arguments.jvm` под текущую ОС, плейсхолдеры не подставлены.
+    pub jvm_args: Vec<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -58,13 +71,15 @@ struct RawLibrary {
     natives: Option<BTreeMap<String, String>>,
     #[serde(default)]
     downloads: Option<RawDownloads>,
+    #[serde(default)]
+    rules: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(untagged)]
 enum RawAssetIndex {
     Url(String),
-    Object { url: Option<String> },
+    Object { id: Option<String>, url: Option<String> },
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -77,6 +92,21 @@ struct RawVersionJson {
     libraries: Vec<RawLibrary>,
     #[serde(default, rename = "assetIndex")]
     asset_index: Option<RawAssetIndex>,
+    #[serde(default)]
+    downloads: Option<RawVersionDownloads>,
+    #[serde(default)]
+    arguments: Option<RawArguments>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RawVersionDownloads {
+    client: Option<RawArtifact>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RawArguments {
+    #[serde(default)]
+    jvm: Vec<serde_json::Value>,
 }
 
 pub fn parse_version_json(bytes: &[u8]) -> Result<VersionJson> {
@@ -86,6 +116,7 @@ pub fn parse_version_json(bytes: &[u8]) -> Result<VersionJson> {
     let libraries = raw
         .libraries
         .into_iter()
+        .filter(|lib| rules::allowed(&lib.rules))
         .map(|lib| {
             let artifact = lib.downloads.and_then(|d| d.artifact);
             LibraryEntry {
@@ -106,26 +137,35 @@ pub fn parse_version_json(bytes: &[u8]) -> Result<VersionJson> {
             }
         })
         .collect();
-    let assets_index_url = match raw.asset_index {
-        Some(RawAssetIndex::Url(url)) => url,
-        Some(RawAssetIndex::Object { url }) => url.unwrap_or_default(),
-        None => String::new(),
+    let (asset_index_id, assets_index_url) = match raw.asset_index {
+        Some(RawAssetIndex::Url(url)) => (String::new(), url),
+        Some(RawAssetIndex::Object { id, url }) => {
+            (id.unwrap_or_default(), url.unwrap_or_default())
+        }
+        None => (String::new(), String::new()),
     };
+    let client = raw.downloads.and_then(|d| d.client).and_then(|a| {
+        Some(ClientJar { url: a.url?, sha1: a.sha1?, size: a.size.unwrap_or(0) })
+    });
+    let jvm_args = raw.arguments.map(|a| rules::jvm_args(&a.jvm)).unwrap_or_default();
     Ok(VersionJson {
         id: raw.id,
         main_class: raw.main_class,
         libraries,
         assets_index_url,
+        asset_index_id,
+        client,
+        jvm_args,
     })
 }
 
 
 mod client;
 mod paths;
+mod rules;
 
 pub use client::MinecraftCatalog;
 
-use self::paths::sha1_hex;
 
 #[cfg(test)]
 mod tests;

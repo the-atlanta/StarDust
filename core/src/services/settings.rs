@@ -33,6 +33,10 @@ impl From<Settings> for SettingsProto {
             jvm_preset: settings.jvm_preset,
             jvm_custom_args: settings.jvm_custom_args,
             update_channel: settings.update_channel,
+            memory_mb: settings.memory_mb,
+            java_provider: settings.java_provider,
+            java_custom_path: settings.java_custom_path,
+            proxy_type: settings.proxy_type,
         }
     }
 }
@@ -54,6 +58,17 @@ fn to_domain_patch(patch: SettingsPatch) -> SettingsPatchDomain {
         },
         // В proto Settings поля карты пока нет — только конфиг ядра.
         map_url: None,
+        memory_mb: patch.memory_mb,
+        java_provider: patch.java_provider,
+        // Пустая строка в патче = очистить сохранённый путь.
+        java_custom_path: patch.java_custom_path.map(|path| {
+            if path.is_empty() {
+                None
+            } else {
+                Some(path)
+            }
+        }),
+        proxy_type: patch.proxy_type,
     }
 }
 
@@ -124,5 +139,47 @@ mod tests {
             .unwrap()
             .into_inner();
         assert!(again.legacy_design);
+    }
+
+    #[tokio::test]
+    async fn memory_java_and_proxy_persist_and_validate() {
+        let service = test_service();
+        let patch = SettingsPatch {
+            memory_mb: Some(6144),
+            java_provider: Some("custom".to_string()),
+            java_custom_path: Some("/opt/java/bin/java".to_string()),
+            proxy_type: Some("builtin_socks".to_string()),
+            ..Default::default()
+        };
+        let after = service
+            .update_settings(Request::new(patch))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(after.memory_mb, 6144);
+        assert_eq!(after.java_provider, "custom");
+        assert_eq!(after.java_custom_path.as_deref(), Some("/opt/java/bin/java"));
+        assert_eq!(after.proxy_type, "builtin_socks");
+
+        // Пустая строка очищает кастомный путь; 0 возвращает память пресету.
+        let cleared = service
+            .update_settings(Request::new(SettingsPatch {
+                memory_mb: Some(0),
+                java_custom_path: Some(String::new()),
+                ..Default::default()
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(cleared.memory_mb, 0);
+        assert_eq!(cleared.java_custom_path, None);
+
+        let bad = service
+            .update_settings(Request::new(SettingsPatch {
+                java_provider: Some("oracle".to_string()),
+                ..Default::default()
+            }))
+            .await;
+        assert!(bad.is_err(), "неизвестный java_provider обязан отклоняться");
     }
 }

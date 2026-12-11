@@ -13,9 +13,8 @@ use crate::logs::{
 };
 use crate::proto::log_service_server::LogService;
 use crate::diagnostics::telemetry::TelemetryUploader;
-use crate::error::{DomainError, ErrorKind, Result as DomainResult};
 use crate::proto::{
-    ClientLogEntry, IngestClientLogsRequest, IngestClientLogsResponse,
+    IngestClientLogsRequest, IngestClientLogsResponse,
     LogEntry as LogEntryProto, LogFilter as LogFilterProto, LogLevel, LogSource,
     LogSubscribeRequest,
 };

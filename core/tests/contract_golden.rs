@@ -36,6 +36,10 @@ fn settings_matches_golden() {
         jvm_preset: "balanced".to_string(),
         jvm_custom_args: vec![],
         update_channel: "stable".to_string(),
+        memory_mb: 0,
+        java_provider: String::new(),
+        java_custom_path: None,
+        proxy_type: String::new(),
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("settings"));
 }
@@ -123,10 +127,15 @@ fn mod_choices_response_matches_golden() {
     let msg = ModChoicesResponse {
         generation: 3,
         choices: vec![ModChoiceInfo {
+            optional: false,
+            display_name: String::new(),
+            version: String::new(),
             mod_id: "sodium".to_string(),
             path: "mods/sodium.jar".to_string(),
             enabled: true,
             present: false,
+            size_bytes: None,
+            description: String::new(),
         }],
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("mod_choices_response"));
@@ -182,6 +191,7 @@ fn operation_snapshot_matches_golden() {
         total_bytes: None,
         eta_secs: None,
         hint: None,
+        challenge_id: None,
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("operation_snapshot"));
 }
@@ -200,6 +210,7 @@ fn operation_snapshot_progress_bytes_roundtrip() {
         total_bytes: Some(1024),
         eta_secs: Some(3),
         hint: Some("Подтвердите вход в Telegram".to_string()),
+        challenge_id: Some("reset-1".to_string()),
     };
     let bytes = decoded.encode_to_vec();
     let back = OperationSnapshot::decode(&bytes[..]).expect("decode");
@@ -207,6 +218,7 @@ fn operation_snapshot_progress_bytes_roundtrip() {
     assert_eq!(back.total_bytes, Some(1024));
     assert_eq!(back.eta_secs, Some(3));
     assert_eq!(back.hint.as_deref(), Some("Подтвердите вход в Telegram"));
+    assert_eq!(back.challenge_id.as_deref(), Some("reset-1"));
 }
 
 #[test]

@@ -9,7 +9,7 @@ use crate::wire::BuiltCore;
 pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> {
     let BuiltCore {
         addr, backend, fs, paths, runner, registry, pool, local_store, settings, logs,
-        secret_store, auth, modpack, launch, java_resolver, diagnostics, server_url,
+        secret_store, auth, modpack, launch, java_resolver, diagnostics, server_url, auth_url,
         server_api_legacy, map, demo_mode,
     } = built;
     let update = stardust_core::update::actor::UpdateActor::spawn(
@@ -53,6 +53,7 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
         map,
         backend,
         server_url,
+        auth_url,
         server_api_legacy,
         demo_mode,
     };

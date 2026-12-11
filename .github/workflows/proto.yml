@@ -1,0 +1,41 @@
+name: proto
+
+# Контракт stardust.core.v1: lint STANDARD, breaking FILE против master
+# (default-бранч репозитория), contract-золотые файлы ядра.
+# Default-бранч определён `git symbolic-ref refs/remotes/origin/HEAD`
+# -> refs/remotes/origin/master (проверено 2026-12-09).
+
+on:
+  push:
+    paths:
+      - "proto/**"
+      - "core/tests/contract_golden.rs"
+      - "core/tests/golden/**"
+      - ".github/workflows/proto.yml"
+  pull_request:
+    paths:
+      - "proto/**"
+      - "core/tests/contract_golden.rs"
+      - "core/tests/golden/**"
+      - ".github/workflows/proto.yml"
+
+jobs:
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          version: "latest"
+      - name: buf lint
+        working-directory: proto
+        run: buf lint
+      # Из корня репозитория: '.git#branch=master' из каталога proto/ не
+      # находит репозиторий, а subdir=proto указывает модуль в подкаталоге.
+      - name: buf breaking against master
+        run: buf breaking proto --against '.git#branch=master,subdir=proto'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: contract golden tests
+        run: cargo test -p stardust-core --test contract_golden

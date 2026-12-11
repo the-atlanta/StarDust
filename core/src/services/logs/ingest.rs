@@ -96,7 +96,7 @@ mod tests {
     use crate::logs::LogSourceDomain;
     use crate::ports::clock::ManualClock;
     use crate::ports::fake::{FakeFileSystem, FakeHttpClient, InMemoryLocalStore};
-    use crate::ports::{Clock as _, FileSystem};
+    use crate::ports::FileSystem;
     use crate::logs::LogFilter as DomainLogFilter;
     use crate::proto::log_service_server::LogService as _;
     use crate::proto::IngestClientLogsRequest;

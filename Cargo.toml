@@ -5,6 +5,9 @@ members = [
     "server",
     "telegram",
     "clients/gpui",
+    "crates/skin-core",
+    "crates/skin-render",
+    "crates/skin-cli",
 ]
 
 [workspace.package]

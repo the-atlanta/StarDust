@@ -9,7 +9,7 @@ impl SyncExecutor {
         journal: &SyncJournal,
     ) -> Result<SyncReport> {
         let op_id = journal.operation_id().to_string();
-        let ik = instance_key.to_string();
+        let _ik = instance_key.to_string();
         let base = self.paths.instance_dir(instance_key);
         let start_generation = self.actor.choices_generation(instance_key).await?;
         let plan_bytes = serde_json::to_vec(actions).expect("actions сериализуются");

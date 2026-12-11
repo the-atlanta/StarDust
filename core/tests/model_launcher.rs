@@ -34,6 +34,13 @@ fn apply_model(current: Settings, patch: &SettingsPatchDomain) -> Settings {
         jvm_custom_args: patch.jvm_custom_args.clone().unwrap_or(current.jvm_custom_args),
         update_channel: patch.update_channel.clone().unwrap_or(current.update_channel),
         map_url: patch.map_url.clone().or(current.map_url.clone()),
+        memory_mb: patch.memory_mb.unwrap_or(current.memory_mb),
+        java_provider: patch.java_provider.clone().unwrap_or(current.java_provider),
+        java_custom_path: match &patch.java_custom_path {
+            Some(value) => value.clone(),
+            None => current.java_custom_path,
+        },
+        proxy_type: patch.proxy_type.clone().unwrap_or(current.proxy_type),
     }
 }
 
@@ -80,6 +87,10 @@ fn patch_strategy() -> impl Strategy<Value = SettingsPatchDomain> {
             jvm_custom_args: None,
             update_channel: None,
             map_url: None,
+            memory_mb: None,
+            java_provider: None,
+            java_custom_path: None,
+            proxy_type: None,
         })
 }
 
@@ -1029,7 +1040,7 @@ proptest! {
             use stardust_core::modpack::manifest::{ManifestApiMode, ManifestFetcher, ManifestSource as FetchSource};
             use stardust_core::modpack::sha_index::{load_managed, ShaIndexStore};
             use stardust_core::operations::OperationRegistry;
-            use stardust_core::ports::FileSystem as _;
+            
 
             let fs = Arc::new(FakeFileSystem::new());
             let paths = stardust_core::paths::DataPaths::new(PathBuf::from("data"));
@@ -1351,9 +1362,9 @@ proptest! {
             fake.add_route("GET", "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", 200, hdr.clone(), vec![br#"{"versions":[{"id":"1.21.1","url":"https://piston-meta.mojang.com/v.json"}]}"#.to_vec()]);
             fake.add_route("GET", "https://piston-meta.mojang.com/v.json", 200, hdr.clone(), vec![br#"{"id":"1.21.1","mainClass":"Main","libraries":[],"assetIndex":{"url":"https://piston-data.mojang.com/assets.json"}}"#.to_vec()]);
             fake.add_route("GET", "https://piston-data.mojang.com/assets.json", 200, hdr.clone(), vec![br#"{"objects":{}}"#.to_vec()]);
+            fake.add_route("GET", "https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.9/profile/json", 200, vec![], vec![br#"{"mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","libraries":[{"name":"net.fabricmc:fabric-loader:0.16.9","url":"https://maven.fabricmc.net/"}]}"#.to_vec()]);
             for (url, content) in [
                 ("https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar", b"fabric-loader-jar".as_slice()),
-                ("https://maven.fabricmc.net/net/fabricmc/intermediary/1.21.1/intermediary-1.21.1.jar", b"intermediary-jar".as_slice()),
             ] {
                 fake.add_route("GET", &format!("{url}.sha1"), 200, vec![], vec![sha1_hex(content).into_bytes()]);
                 fake.add_route("GET", url, 200, vec![], vec![content.to_vec()]);
@@ -1370,7 +1381,7 @@ proptest! {
             let clock_dyn: Arc<dyn stardust_core::ports::clock::Clock> = Arc::new(clock.clone());
             let registry = Arc::new(OperationRegistry::new(Arc::new(DeterministicIdGen::new(41))));
             let resolver_dns = FakeDnsResolver::new();
-            for host in ["cdn.example", "piston-meta.mojang.com", "piston-data.mojang.com", "libraries.minecraft.net", "maven.fabricmc.net", "api.adoptium.net"] {
+            for host in ["cdn.example", "piston-meta.mojang.com", "piston-data.mojang.com", "libraries.minecraft.net", "maven.fabricmc.net", "meta.fabricmc.net", "api.adoptium.net"] {
                 resolver_dns.add(host, vec!["93.184.216.34".parse::<IpAddr>().unwrap()]);
             }
             let backend = Arc::new(BackendClient::new(
@@ -1379,7 +1390,7 @@ proptest! {
                     allowed_hosts: vec![
                         "127.0.0.1".to_string(), "cdn.example".to_string(),
                         "piston-meta.mojang.com".to_string(), "piston-data.mojang.com".to_string(),
-                        "libraries.minecraft.net".to_string(), "maven.fabricmc.net".to_string(),
+                        "libraries.minecraft.net".to_string(), "maven.fabricmc.net".to_string(), "meta.fabricmc.net".to_string(),
                         "api.adoptium.net".to_string(),
                     ],
                     allow_private_dev: true,
@@ -1443,6 +1454,8 @@ proptest! {
                 registry: registry.clone(), clock: clock_dyn.clone(),
                 session: session.clone(), modpack,
                 fs: fs_dyn.clone(), paths: paths.clone(), logs: None, diagnostics: None,
+                agent: None,
+                external: None,
             });
             // Сид сессии напрямую (как в inline-тестах launch).
             secret.set("session:current", r#"{"profile_id":"u1","generation":1}"#).await.unwrap();

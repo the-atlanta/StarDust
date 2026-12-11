@@ -45,6 +45,16 @@ pub struct JavaResolver {
 fn java_bin_in(dir: &Path) -> PathBuf {
     if cfg!(windows) {
         dir.join("bin").join("java.exe")
+    } else if cfg!(target_os = "macos") {
+        // Managed installs keep the archive layout (Contents/Home/bin),
+        // while JAVA_HOME-style roots already point at Contents/Home
+        // (bin/java). Prefer the nested layout when it exists.
+        let nested = dir.join("Contents").join("Home").join("bin").join("java");
+        if nested.exists() {
+            nested
+        } else {
+            dir.join("bin").join("java")
+        }
     } else {
         dir.join("bin").join("java")
     }
@@ -76,6 +86,7 @@ fn parse_version_text_with_vendor(text: &str) -> Option<(u32, String, String)> {
 
 
 mod resolve;
+mod provider;
 
 pub(crate) use search::{extract_tar_gz_bytes, extract_zip_bytes, remove_recursive, validate_archive_entry};
 mod search;

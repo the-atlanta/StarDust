@@ -24,6 +24,8 @@ pub struct OperationSnapshotDomain {
     pub error: Option<DomainError>,
     pub warnings: Vec<String>,
     pub hint: Option<String>,
+    /// Challenge сброса пароля для клиента (см. proto challenge_id).
+    pub challenge_id: Option<String>,
     pub downloaded_bytes: Option<u64>,
     pub total_bytes: Option<u64>,
     pub eta_secs: Option<i64>,
@@ -76,6 +78,7 @@ impl OperationRegistry {
             error: None,
             warnings: Vec::new(),
             hint: None,
+            challenge_id: None,
             downloaded_bytes: None,
             total_bytes: None,
             eta_secs: None,
@@ -159,6 +162,21 @@ impl OperationRegistry {
                 return;
             }
             record.snapshot.hint = hint;
+            record.snapshot.seq += 1;
+            record.push_event();
+        }
+    }
+
+    /// Challenge операции сброса пароля: клиент уносит его в
+    /// ConfirmPasswordReset после подтверждения в Telegram. Событие —
+    /// только при первом значении (повторы дублей не плодят).
+    pub fn set_challenge_id(&self, operation_id: &str, challenge_id: String) {
+        let mut inner = self.inner.lock().expect("OperationRegistry mutex отравлен");
+        if let Some(record) = inner.get_mut(operation_id) {
+            if record.finished || record.snapshot.challenge_id.is_some() {
+                return;
+            }
+            record.snapshot.challenge_id = Some(challenge_id);
             record.snapshot.seq += 1;
             record.push_event();
         }

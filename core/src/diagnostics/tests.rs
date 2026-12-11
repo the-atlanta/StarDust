@@ -5,7 +5,6 @@ use crate::diagnostics::queue::{PendingCrash, PendingSession};
 use crate::minecraft::crash_detect::ExitInput;
 use crate::ports::clock::ManualClock;
 use crate::ports::fake::{FakeDnsResolver, FakeFileSystem, FakeHttpClient, InMemoryLocalStore, InMemorySecretStore};
-use crate::ports::secret::SecretStore as _;
 use std::path::PathBuf;
 
 struct StubToken;

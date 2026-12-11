@@ -103,6 +103,7 @@ impl UpdateActor {
         let smoke = tokio::time::timeout(
             std::time::Duration::from_secs(10),
             deps.runner.capture(SpawnSpec {
+            output: None,
                 argv: vec![
                     staged_binary.to_string_lossy().into_owned(),
                     "--version".to_string(),

@@ -69,3 +69,17 @@ fn set_hint_updates_snapshot_and_seq_once() {
     let snap2 = registry.snapshot(&op).unwrap();
     assert_eq!(snap2.seq, seq_after_first, "одинаковый hint не плодит событий");
 }
+
+#[test]
+fn set_challenge_id_updates_snapshot_once() {
+    let registry = OperationRegistry::new(Arc::new(DeterministicIdGen::new(41)));
+    let op = registry.register("auth.password_reset");
+    registry.set_challenge_id(&op, "reset-42".to_string());
+    let snap = registry.snapshot(&op).unwrap();
+    assert_eq!(snap.challenge_id.as_deref(), Some("reset-42"));
+    let seq_after_first = snap.seq;
+    registry.set_challenge_id(&op, "другой".to_string());
+    let snap2 = registry.snapshot(&op).unwrap();
+    assert_eq!(snap2.challenge_id.as_deref(), Some("reset-42"), "первый challenge не перезаписывается");
+    assert_eq!(snap2.seq, seq_after_first, "повтор не плодит событий");
+}

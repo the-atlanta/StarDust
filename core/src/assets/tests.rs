@@ -21,7 +21,7 @@ fn b64_encode(data: &[u8]) -> String {
 
 fn test_backend(fake: FakeHttpClient) -> Arc<BackendClient> {
     let resolver = FakeDnsResolver::new();
-    for host in ["api.minecraftservices.com", "sessionserver.mojang.com", "textures.minecraft.net"] {
+    for host in ["api.minecraftservices.com", "sessionserver.mojang.com", "textures.minecraft.net", "auth.example.org"] {
         resolver.add(host, vec!["93.184.216.34".parse::<IpAddr>().unwrap()]);
     }
     Arc::new(BackendClient::new(
@@ -32,6 +32,20 @@ fn test_backend(fake: FakeHttpClient) -> Arc<BackendClient> {
         },
         Arc::new(resolver),
     ))
+}
+
+#[tokio::test]
+async fn markup_is_served_only_when_valid() {
+    let fs = Arc::new(FakeFileSystem::new());
+    let paths = DataPaths::new(PathBuf::from("data"));
+    let file = |name: &str| paths.root.join("skin-markup").join(format!("{name}.skinmarkup.json"));
+    use crate::ports::file_system::FileSystem as _;
+    fs.write_atomic(&file("nikki"), br#"{"version":1,"fingers":true}"#, 0o644).await.unwrap();
+    fs.write_atomic(&file("bad"), br#"{"version":2}"#, 0o644).await.unwrap();
+    let assets = LiveAssets::new(test_backend(FakeHttpClient::new()), paths.clone(), fs.clone());
+    assert!(assets.skin_markup("nikki").await.is_some());
+    assert!(assets.skin_markup("bad").await.is_none());
+    assert!(assets.skin_markup("../x").await.is_none());
 }
 
 fn skin_png() -> Vec<u8> {
@@ -125,4 +139,27 @@ async fn item_icon_from_assets_index_and_placeholder() {
     assert_eq!(missing.placeholder.as_deref(), Some("not_found"));
 
     assert!(assets.item_icon("1.21.1", "../escape").await.is_err());
+}
+
+#[tokio::test]
+async fn own_account_skin_comes_from_auth_server() {
+    let fake = FakeHttpClient::new();
+    let id = "2dffffc1a3834f18aeefee0c6e8f5414";
+    fake.add_route(
+        "GET",
+        &format!("https://auth.example.org/api/skin/{id}"),
+        200,
+        vec![("x-skin-model".to_string(), "slim".to_string())],
+        vec![skin_png()],
+    );
+    fake.add_route("GET", &format!("https://auth.example.org/api/cape/{id}"), 404, vec![], vec![]);
+    let assets = LiveAssets::new(
+        test_backend(fake),
+        DataPaths::new(PathBuf::from("data")),
+        Arc::new(FakeFileSystem::new()),
+    );
+    let out = assets.account_skin("https://auth.example.org/", id, false).await.unwrap();
+    assert_eq!(out.png, skin_png());
+    assert_eq!(out.model, SkinModel::Slim);
+    assert!(out.cape_png.is_none());
 }

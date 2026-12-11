@@ -10,6 +10,9 @@ pub struct Config {
     pub grpc_addr: String,
     /// Базовый URL серверного API (`STARDUST_SERVER_URL`).
     pub server_url: String,
+    /// Базовый URL auth-сервера (`STARDUST_AUTH_URL`): в legacy-
+    /// деплое это отдельный хост (auth.zeragorn.xyz), не admin.
+    pub auth_url: String,
     /// Режим серверного API (решение владельца №16): `legacy` (первым,
     /// существующий Admin/auth API) или `new` (новое API `server/`).
     pub server_api_legacy: bool,
@@ -26,6 +29,8 @@ impl Config {
 
         let server_url = std::env::var("STARDUST_SERVER_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
+        let auth_url = std::env::var("STARDUST_AUTH_URL")
+            .unwrap_or_else(|_| "https://auth.zeragorn.xyz".to_string());
 
         let server_api_legacy = match std::env::var("STARDUST_SERVER_API_MODE")
             .unwrap_or_else(|_| "legacy".to_string())
@@ -47,6 +52,7 @@ impl Config {
             data_dir,
             grpc_addr,
             server_url,
+            auth_url,
             server_api_legacy,
         })
     }

@@ -18,7 +18,16 @@ impl LaunchActor {
         };
         let manifest = info.manifest.clone();
         let required_major = required_java_major(&manifest.mc_version);
-        let java = match deps.java.resolve(required_major).await {
+        let launch_settings = deps.settings.get().await.unwrap_or_default();
+        let java = match deps
+            .java
+            .resolve_with_provider(
+                required_major,
+                &launch_settings.java_provider,
+                launch_settings.java_custom_path.as_deref(),
+            )
+            .await
+        {
             Ok(java) => java,
             Err(err) => {
                 self.fail(&op_id, err, "launch.failed").await;
@@ -109,6 +118,14 @@ impl LaunchActor {
             }
         }
 
+        if let Some(external) = &deps.external {
+            let instance_dir = deps.paths.instance_dir(&req.instance_key);
+            if let Err(err) = external.enforce(&instance_dir, &manifest).await {
+                self.fail(&op_id, err, "launch.failed").await;
+                return;
+            }
+        }
+
         // PreparingRuntime.
         self.update_snapshot(|snap| {
             snap.state = LaunchState::PreparingRuntime;
@@ -125,7 +142,8 @@ impl LaunchActor {
         let started_at_ms = deps.clock.now_ms();
         let prepared = async {
             let vjson = deps.catalog.version_json(&manifest.mc_version, &instance_dir).await?;
-            let libraries_cp = deps.catalog.ensure_libraries(&vjson, &instance_dir).await?;
+            let mut libraries_cp = deps.catalog.ensure_libraries(&vjson, &instance_dir).await?;
+            libraries_cp.extend(deps.catalog.ensure_client(&vjson, &instance_dir).await?);
             deps.catalog.ensure_assets(&vjson, &instance_dir).await?;
             let natives_dir = instance_dir.join("natives");
             deps.catalog
@@ -148,10 +166,31 @@ impl LaunchActor {
                     runner: deps.runner.clone(),
                 })
                 .await?;
-            Ok::<_, DomainError>((vjson, libraries_cp, loader_out, natives_dir))
+            let natives = natives_dir.to_string_lossy();
+            let mut jvm_args: Vec<String> = vjson
+                .jvm_args
+                .iter()
+                .filter(|a| *a != "-cp" && *a != "${classpath}")
+                .map(|a| {
+                    a.replace("${natives_directory}", &natives)
+                        .replace("${launcher_name}", "StardustLauncher")
+                        .replace("${launcher_version}", env!("CARGO_PKG_VERSION"))
+                })
+                .filter(|a| !a.contains("${"))
+                .collect();
+            jvm_args.extend(loader_out.jvm_args.iter().cloned());
+            if let Some(agent) = &deps.agent {
+                jvm_args.extend(agent.jvm_args().await?);
+            }
+            let asset_index = if vjson.asset_index_id.is_empty() {
+                manifest.mc_version.clone()
+            } else {
+                vjson.asset_index_id.clone()
+            };
+            Ok::<_, DomainError>((jvm_args, asset_index, libraries_cp, loader_out, natives_dir))
         }
         .await;
-        let (vjson, libraries_cp, loader_out, natives_dir) = match prepared {
+        let (jvm_args, asset_index, libraries_cp, loader_out, natives_dir) = match prepared {
             Ok(parts) => parts,
             Err(err) => {
                 if cancelled() {
@@ -162,7 +201,6 @@ impl LaunchActor {
                 return;
             }
         };
-        let _ = vjson;
         if cancelled() {
             self.finish_cancelled(&op_id).await;
             return;
@@ -178,6 +216,7 @@ impl LaunchActor {
                 libraries_cp,
                 loader_out,
                 natives_dir,
+                (jvm_args, asset_index),
                 &instance_dir,
                 started_at_ms,
                 &mut weighted,
@@ -186,6 +225,11 @@ impl LaunchActor {
         else {
             return;
         };
+
+        if let Some(external) = deps.external.clone() {
+            let (instance_dir, manifest) = (instance_dir.clone(), manifest.clone());
+            tokio::spawn(async move { external.report(&instance_dir, &manifest).await });
+        }
 
         // Watchdog.
         let actor = self.clone();

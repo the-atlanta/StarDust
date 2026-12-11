@@ -1,12 +1,13 @@
 //! Сборка crash/support бандлов (zip на диск, капы размеров).
 //! STUB Step 1 — реализация в Step 2.
 
+#[cfg(test)]
+use crate::diagnostics::queue::PENDING_BUNDLE_MAX_BYTES;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostics::queue::PENDING_BUNDLE_MAX_BYTES;
 use crate::error::{DomainError, ErrorKind, Result};
 use crate::paths::DataPaths;
 use crate::ports::file_system::FileSystem;

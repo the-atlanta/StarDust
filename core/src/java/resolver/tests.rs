@@ -131,3 +131,86 @@ async fn no_catalog_entry_error() {
     assert_eq!(err.kind, ErrorKind::InvalidInput);
     assert_eq!(err.code, "java.no_catalog_entry");
 }
+
+#[test]
+fn java_bin_in_prefers_macos_contents_layout() {
+    #[cfg(not(target_os = "macos"))]
+    return;
+    #[cfg(target_os = "macos")]
+    {
+        let dir = std::env::temp_dir().join(format!(
+            "stardust-java-bin-test-{}",
+            std::process::id()
+        ));
+        let nested = dir.join("Contents").join("Home").join("bin").join("java");
+        std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
+        std::fs::write(&nested, b"x").unwrap();
+        assert_eq!(java_bin_in(&dir), nested);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
+async fn resolve_finds_legacy_runtime_layout() {
+    let paths = DataPaths::new(PathBuf::from("data"));
+    let (resolver, fs, runner, _fake) = harness(vec![], vec![]);
+    let legacy_bin = java_bin_in(&paths.legacy_java_runtime_dir("temurin", 21));
+    fs.seed_file(&legacy_bin, b"bin".to_vec());
+    runner.script_output("runtime/temurin/java-21", "openjdk 21.0.5 Temurin");
+    let runtime = resolver.resolve(21).await.unwrap();
+    assert_eq!(runtime.java_bin, legacy_bin);
+    assert_eq!(runtime.source, JavaSource::Managed);
+}
+
+#[tokio::test]
+async fn provider_system_skips_managed() {
+    let paths = DataPaths::new(PathBuf::from("data"));
+    let managed_bin = java_bin_in(&paths.java_runtime_dir("temurin", 21));
+    let system_bin = PathBuf::from("/opt/fake-system/bin/java");
+    let (resolver, fs, runner, _fake) =
+        harness(vec![temurin_entry()], vec![system_bin.clone()]);
+    fs.seed_file(&managed_bin, b"bin".to_vec());
+    fs.seed_file(&system_bin, b"bin".to_vec());
+    runner.script_output("temurin/21/bin/java", "openjdk 21.0.3 Temurin");
+    runner.script_output("fake-system", "openjdk 21.0.1");
+    let runtime = resolver.resolve_with_provider(21, "system", None).await.unwrap();
+    assert_eq!(runtime.source, JavaSource::System);
+    assert_eq!(runtime.java_bin, system_bin);
+}
+
+#[tokio::test]
+async fn provider_custom_probes_given_path_and_checks_major() {
+    let custom = PathBuf::from("/my/jvm/bin/java");
+    let (resolver, fs, runner, _fake) = harness(vec![temurin_entry()], vec![]);
+    fs.seed_file(&custom, b"bin".to_vec());
+    runner.script_output("my/jvm", "openjdk 17.0.9");
+    let err = resolver
+        .resolve_with_provider(21, "custom", Some("/my/jvm/bin/java"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "java.major_mismatch");
+    // Второй сценарий — другой путь: script_output первого совпадения не перезаписывает.
+    let custom21 = PathBuf::from("/other/jvm21/bin/java");
+    fs.seed_file(&custom21, b"bin".to_vec());
+    runner.script_output("jvm21", "openjdk 21.0.5");
+    let runtime = resolver
+        .resolve_with_provider(21, "custom", Some("/other/jvm21/bin/java"))
+        .await
+        .unwrap();
+    assert_eq!(runtime.major, 21);
+    assert_eq!(runtime.version_string, "21.0.5");
+    assert!(matches!(runtime.source, JavaSource::Custom { .. }));
+    let missing = resolver.resolve_with_provider(21, "custom", None).await.unwrap_err();
+    assert_eq!(missing.code, "java.custom_path_missing");
+}
+
+#[tokio::test]
+async fn provider_vendor_without_catalog_is_honest_error() {
+    let (resolver, _fs, _runner, _fake) = harness(vec![temurin_entry()], vec![]);
+    for provider in ["microsoft", "zulu"] {
+        let err = resolver.resolve_with_provider(21, provider, None).await.unwrap_err();
+        assert_eq!(err.code, "java.vendor_not_available", "{provider}");
+    }
+    let bad = resolver.resolve_with_provider(21, "oracle", None).await.unwrap_err();
+    assert_eq!(bad.code, "java.bad_provider");
+}

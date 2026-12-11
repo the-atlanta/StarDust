@@ -69,8 +69,30 @@ pub struct ConfirmResetDto {
     pub new_password: String,
 }
 
+/// Одноразовый код привязки Telegram (`/start <code>` боту).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TelegramLinkDto {
+    pub code: String,
+    pub bot_username: Option<String>,
+    pub deep_link: Option<String>,
+}
+
+fn unsupported() -> DomainError {
+    DomainError::new(ErrorKind::Unspecified, "auth.backend_not_implemented", false)
+}
+
 #[async_trait]
 pub trait ServerApi: Send + Sync {
+    /// 2FA: обмен кода из Telegram на сессию.
+    async fn submit_code(&self, _challenge_id: &str, _code: &str) -> Result<TokenBundle> {
+        Err(unsupported())
+    }
+    async fn telegram_link_start(&self, _access_token: &str) -> Result<TelegramLinkDto> {
+        Err(unsupported())
+    }
+    async fn telegram_linked(&self, _access_token: &str) -> Result<bool> {
+        Err(unsupported())
+    }
     async fn login(&self, username: &str, password: &str, device_id: &str) -> Result<ChallengeDto>;
     async fn register(&self, username: &str, password: &str, device_id: &str) -> Result<ChallengeDto>;
     async fn start_passwordless(&self, username: &str, device_id: &str) -> Result<ChallengeDto>;
@@ -201,6 +223,18 @@ impl AuthApi {
 
     pub async fn refresh(&self, refresh_token: &str, device_id: &str) -> Result<TokenBundle> {
         self.inner.refresh(refresh_token, device_id).await
+    }
+
+    pub async fn submit_code(&self, challenge_id: &str, code: &str) -> Result<TokenBundle> {
+        self.inner.submit_code(challenge_id, code).await
+    }
+
+    pub async fn telegram_link_start(&self, access_token: &str) -> Result<TelegramLinkDto> {
+        self.inner.telegram_link_start(access_token).await
+    }
+
+    pub async fn telegram_linked(&self, access_token: &str) -> Result<bool> {
+        self.inner.telegram_linked(access_token).await
     }
 
     pub async fn logout(&self, access_token: &str) -> Result<()> {

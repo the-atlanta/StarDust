@@ -1,16 +1,7 @@
-use std::path::PathBuf;
 
 use super::*;
-use crate::auth::api::AuthApi;
-use crate::backend::{AllowlistPolicy, BackendClient};
 use crate::logs::LogFilter;
-use crate::operations::OperationSnapshotDomain;
-use crate::ports::clock::ManualClock;
-use crate::ports::fake::{
-    FakeDnsResolver, FakeFileSystem, FakeHttpClient, InMemoryLocalStore, InMemorySecretStore,
-};
-use crate::ports::idgen::DeterministicIdGen;
-use crate::ports::secret::SecretStore as _;
+use crate::ports::fake::FakeHttpClient;
 use super::tests::*;
 
 #[tokio::test]
@@ -89,6 +80,11 @@ async fn reset_confirm_purpose_mismatch_then_happy_path() {
     let op = h.actor.start_password_reset("Steve".to_string()).await.unwrap();
     let snap = wait_finished(&h.registry, &op).await;
     assert_eq!(snap.state, "succeeded");
+    assert_eq!(
+        snap.challenge_id.as_deref(),
+        Some("reset-1"),
+        "challenge_id сброса виден клиенту в снапшоте операции для ConfirmPasswordReset"
+    );
     h.actor
         .confirm_password_reset(
             "Steve".to_string(),

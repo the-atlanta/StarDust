@@ -1,4 +1,5 @@
 use super::*;
+use super::BlockRule;
 use super::validate::{check_file_hashes, default_true};
 
 #[derive(Debug, Deserialize)]
@@ -6,7 +7,6 @@ struct LegacyLoader {
     minecraft: String,
     kind: String,
     #[serde(default)]
-    #[allow(dead_code)]
     version: String,
 }
 
@@ -45,7 +45,7 @@ fn legacy_side_both() -> String {
 #[derive(Debug, Default, Deserialize)]
 struct LegacyExternalPolicy {
     #[serde(default, rename = "blockRules")]
-    block_rules: Vec<serde_json::Value>,
+    block_rules: Vec<BlockRule>,
     #[serde(default, rename = "purgeExternal")]
     purge_external: bool,
 }
@@ -130,6 +130,19 @@ pub fn parse_legacy_manifest(
             profiles: legacy.profiles.clone(),
         });
     }
+    // Loader version from the legacy manifest is the only source of
+    // `loader_version` for the launch loader installer; dropping it
+    // silently fell back to a hard-coded default version.
+    let jvm_policy = if raw.loader.version.is_empty() {
+        None
+    } else {
+        let mut map = serde_json::Map::new();
+        map.insert(
+            "loader_version".to_string(),
+            serde_json::Value::String(raw.loader.version.clone()),
+        );
+        Some(serde_json::Value::Object(map))
+    };
     let external_mod_policy = match &raw.external_mod_policy {
         Some(policy) if policy.purge_external => ExternalModPolicy::Purge,
         Some(policy) if !policy.block_rules.is_empty() => ExternalModPolicy::Block,
@@ -156,7 +169,8 @@ pub fn parse_legacy_manifest(
             .collect(),
         cdn_hosts: cdn_hosts.into_iter().collect(),
         external_mod_policy,
-        jvm_policy: None,
+        block_rules: raw.external_mod_policy.as_ref().map(|p| p.block_rules.clone()).unwrap_or_default(),
+        jvm_policy,
     };
     check_file_hashes(&manifest)?;
     Ok(manifest)

@@ -37,6 +37,13 @@ pub struct Settings {
     /// прокси карты). `None` — дефолт ядра (`map::DEFAULT_MAP_URL`),
     /// `Some("")` — карта отключена.
     pub map_url: Option<String>,
+    // memory_mb: 0 — решает jvm_preset; java_provider:
+    // auto|temurin|corretto|microsoft|zulu|system|custom;
+    // proxy_type: none|system|builtin|builtin_socks.
+    pub memory_mb: u32,
+    pub java_provider: String,
+    pub java_custom_path: Option<String>,
+    pub proxy_type: String,
 }
 
 impl Default for Settings {
@@ -52,6 +59,10 @@ impl Default for Settings {
             jvm_custom_args: Vec::new(),
             update_channel: "stable".to_string(),
             map_url: None,
+            memory_mb: 0,
+            java_provider: "auto".to_string(),
+            java_custom_path: None,
+            proxy_type: "none".to_string(),
         }
     }
 }
@@ -68,6 +79,28 @@ pub struct SettingsPatchDomain {
     pub jvm_custom_args: Option<Vec<String>>,
     pub update_channel: Option<String>,
     pub map_url: Option<String>,
+    pub memory_mb: Option<u32>,
+    pub java_provider: Option<String>,
+    pub java_custom_path: Option<Option<String>>, // None — не менять, Some(None) — очистить
+    pub proxy_type: Option<String>,
+}
+
+pub const JAVA_PROVIDERS: [&str; 7] = ["auto", "temurin", "corretto", "microsoft", "zulu", "system", "custom"];
+pub const PROXY_TYPES: [&str; 4] = ["none", "system", "builtin", "builtin_socks"];
+
+fn normalize_memory_mb(value: u32) -> u32 {
+    if value == 0 { 0 } else { value.clamp(512, 65_536) }
+}
+
+fn validate_patch(patch: &SettingsPatchDomain) -> Result<()> {
+    let bad = |code| DomainError::new(ErrorKind::InvalidInput, code, false);
+    if patch.java_provider.as_deref().is_some_and(|p| !JAVA_PROVIDERS.contains(&p)) {
+        return Err(bad("settings.bad_java_provider"));
+    }
+    if patch.proxy_type.as_deref().is_some_and(|p| !PROXY_TYPES.contains(&p)) {
+        return Err(bad("settings.bad_proxy_type"));
+    }
+    Ok(())
 }
 
 /// Envelope файла: `schema` позволяет будущим слайсам расширять формат,
@@ -128,6 +161,13 @@ fn apply_patch(current: Settings, patch: &SettingsPatchDomain) -> Settings {
         jvm_custom_args: patch.jvm_custom_args.clone().unwrap_or(current.jvm_custom_args),
         update_channel: patch.update_channel.clone().unwrap_or(current.update_channel),
         map_url: patch.map_url.clone().or(current.map_url),
+        memory_mb: patch.memory_mb.map(normalize_memory_mb).unwrap_or(current.memory_mb),
+        java_provider: patch.java_provider.clone().unwrap_or(current.java_provider),
+        java_custom_path: match &patch.java_custom_path {
+            Some(value) => value.clone(),
+            None => current.java_custom_path,
+        },
+        proxy_type: patch.proxy_type.clone().unwrap_or(current.proxy_type),
     }
 }
 
@@ -200,22 +240,25 @@ impl SettingsActor {
                         let _ = reply.send(load_settings(&fs, &path).await);
                     }
                     SettingsCommand::Patch { patch, reply } => {
-                        let result = match load_settings(&fs, &path).await {
-                            Ok(current) => {
-                                let updated = apply_patch(current, &patch);
-                                let bytes = serialize_settings(&updated);
-                                match fs.write_atomic(&path, &bytes, 0o600).await {
-                                    Ok(()) => match fs
-                                        .write_atomic(&bak_path(&path), &bytes, 0o600)
-                                        .await
-                                    {
-                                        Ok(()) => Ok(updated),
-                                        Err(err) => Err(err),
-                                    },
-                                    Err(err) => Err(err),
-                                }
-                            }
+                        let result = match validate_patch(&patch) {
                             Err(err) => Err(err),
+                            Ok(()) => match load_settings(&fs, &path).await {
+                                Ok(current) => {
+                                    let updated = apply_patch(current, &patch);
+                                    let bytes = serialize_settings(&updated);
+                                    match fs.write_atomic(&path, &bytes, 0o600).await {
+                                        Ok(()) => match fs
+                                            .write_atomic(&bak_path(&path), &bytes, 0o600)
+                                            .await
+                                        {
+                                            Ok(()) => Ok(updated),
+                                            Err(err) => Err(err),
+                                        },
+                                        Err(err) => Err(err),
+                                    }
+                                }
+                                Err(err) => Err(err),
+                            },
                         };
                         let _ = reply.send(result);
                     }

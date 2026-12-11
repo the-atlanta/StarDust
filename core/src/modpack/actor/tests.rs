@@ -42,6 +42,7 @@ pub(super) fn test_manifest() -> Manifest {
         }],
         cdn_hosts: Vec::new(),
         external_mod_policy: crate::modpack::manifest::ExternalModPolicy::AuditOnly,
+        block_rules: Vec::new(),
         jvm_policy: None,
     }
 }
@@ -171,7 +172,7 @@ pub(super) fn sync_harness(
     manifest: &Manifest,
 ) -> SyncHarness {
     use crate::backend::{AllowlistPolicy, BackendClient};
-    use crate::downloader::{DownloadPool, Downloader};
+    use crate::downloader::DownloadPool;
     use crate::modpack::manifest::{ManifestApiMode, ManifestFetcher};
     use crate::modpack::sha_index::ShaIndexStore;
     use crate::operations::OperationRegistry;

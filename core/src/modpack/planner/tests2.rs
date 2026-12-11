@@ -1,7 +1,7 @@
 use super::*;
 use super::tests::*;
 use crate::modpack::manifest::{
-    FileSide, LoaderKindDomain, ManifestDependency, ManifestProfile,
+    LoaderKindDomain, ManifestDependency, ManifestProfile,
 };
 use proptest::prelude::*;
 

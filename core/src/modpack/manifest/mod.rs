@@ -34,7 +34,6 @@ mod legacy;
 mod types;
 mod validate;
 
-pub use fetcher::*;
 pub use legacy::parse_legacy_manifest;
 pub use types::*;
 pub use validate::{parse_manifest, validate_manifest_path};

@@ -1,5 +1,5 @@
 use super::*;
-use super::fs::{FakeEntry, FakeFsState};
+use super::fs::FakeEntry;
 
 #[async_trait]
 impl FileSystem for FakeFileSystem {

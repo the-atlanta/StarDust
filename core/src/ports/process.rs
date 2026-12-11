@@ -9,6 +9,8 @@ use crate::error::Result;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpawnSpec {
+    /// Файл для stdout и stderr процесса; `None` — вывод отбрасывается.
+    pub output: Option<std::path::PathBuf>,
     pub argv: Vec<String>,
     pub env: Vec<(String, String)>,
     pub cwd: PathBuf,
@@ -72,6 +74,17 @@ impl RealProcessRunner {
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
+        if let Some(path) = &spec.output {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            // Нет файла — запускаем без захвата, игра важнее.
+            if let Ok(file) = std::fs::File::create(path) {
+                if let Ok(copy) = file.try_clone() {
+                    cmd.stdout(file).stderr(copy);
+                }
+            }
+        }
         Ok(cmd)
     }
 }

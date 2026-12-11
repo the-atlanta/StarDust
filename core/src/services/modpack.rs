@@ -15,9 +15,9 @@ use crate::operations::OperationRegistry;
 use crate::paths::InstanceKey;
 use crate::proto::modpack_service_server::ModpackService;
 use crate::proto::{
-    Empty, GetInstanceRequest, ManifestState, ModChoiceInfo, ModChoicesResponse, OperationSnapshot,
-    OperationStarted, SelectProfileRequest, SetModEnabledRequest, SetModEnabledResponse,
-    SubscribeOperationRequest, SyncNowRequest,
+    Empty, GetInstanceRequest, ListPackFilesResponse, ManifestState, ModChoiceInfo,
+    ModChoicesResponse, OperationSnapshot, OperationStarted, PackFileInfo, SelectProfileRequest,
+    SetModEnabledRequest, SetModEnabledResponse, SubscribeOperationRequest, SyncNowRequest,
 };
 use crate::services::error_map::{domain_to_status, snapshot_to_proto};
 
@@ -111,11 +111,34 @@ impl ModpackService for ModpackServiceImpl {
                 .is_present(&key, &file.path)
                 .await
                 .map_err(domain_to_status)?;
+            // Jar читаем только у того, что игрок видит в списке
+            // (опциональные моды): название/версию/описание.
+            let (display_name, version, description) = if file.optional {
+                match self.core.actor.jar_meta_full(&key, &file.path).await {
+                    Some(meta) => (meta.name, meta.version, meta.description),
+                    None => Default::default(),
+                }
+            } else {
+                Default::default()
+            };
+            // Размер: из манифеста, иначе фактический с диска.
+            let size_bytes = if file.size > 0 {
+                Some(file.size)
+            } else if present {
+                self.core.actor.disk_size(&key, &file.path).await
+            } else {
+                None
+            };
             out.push(ModChoiceInfo {
+                display_name,
+                version,
+                optional: file.optional,
                 mod_id: file.mod_id.clone(),
                 path: file.path.clone(),
                 enabled: is_enabled(file, &choices),
                 present,
+                size_bytes,
+                description,
             });
         }
         Ok(Response::new(ModChoicesResponse {
@@ -176,6 +199,51 @@ impl ModpackService for ModpackServiceImpl {
             .await
             .map_err(domain_to_status)?;
         Ok(Response::new(OperationStarted { operation_id: op }))
+    }
+
+    async fn list_pack_files(
+        &self,
+        request: Request<GetInstanceRequest>,
+    ) -> Result<Response<ListPackFilesResponse>, Status> {
+        let req = request.into_inner();
+        let key = key_from(req.server_id, req.build_key, req.loader);
+        let info = match self.core.fetcher.state(&key).await.map_err(domain_to_status)? {
+            Some(info) => info,
+            None => self
+                .core
+                .fetcher
+                .fetch(&key, &req.channel)
+                .await
+                .map_err(domain_to_status)?,
+        };
+        let mut files: Vec<PackFileInfo> = Vec::new();
+        for file in &info.manifest.files {
+            let kind = match file.path.split('/').next() {
+                Some(kind @ ("shaderpacks" | "resourcepacks")) => kind.to_string(),
+                _ => continue,
+            };
+            files.push(PackFileInfo {
+                file_name: file.path.rsplit('/').next().unwrap_or(&file.path).to_string(),
+                size_bytes: if file.size > 0 { Some(file.size) } else { None },
+                kind,
+                path: file.path.clone(),
+                in_manifest: true,
+            });
+        }
+        for disk in self.core.actor.list_pack_files_on_disk(&key).await {
+            if files.iter().any(|f| f.path == disk.path) {
+                continue;
+            }
+            files.push(PackFileInfo {
+                file_name: disk.path.rsplit('/').next().unwrap_or(&disk.path).to_string(),
+                size_bytes: Some(disk.size_bytes),
+                kind: disk.kind,
+                path: disk.path,
+                in_manifest: false,
+            });
+        }
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(Response::new(ListPackFilesResponse { files }))
     }
 
     type SubscribeOperationStream =

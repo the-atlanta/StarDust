@@ -1,12 +1,18 @@
 //! Тонкий proto-адаптер diagnostics: очереди pending и drain.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use crate::diagnostics::ttl::TtlCache;
 use std::sync::Arc;
 
 use tonic::{Request, Response, Status};
 
 use crate::backend::BackendClient;
 use crate::diagnostics::queue::{PendingQueues, PendingState};
-use crate::diagnostics::server_status::{fetch_server_status, ServerStatusInfo as DomainServerStatus};
+use crate::diagnostics::server_status::{
+    fetch_server_status, fetch_status_url, ServerStatusInfo as DomainServerStatus,
+};
 use crate::diagnostics::telemetry::TelemetryUploader;
 use crate::diagnostics::CrashCollector;
 use crate::paths::DataPaths;
@@ -28,7 +34,11 @@ pub struct DiagnosticsServiceImpl {
     backend: Arc<BackendClient>,
     server_base_url: String,
     server_api_legacy: bool,
+    status: Arc<TtlCache<DomainServerStatus>>,
+    use_site: Arc<AtomicBool>,
 }
+
+const STATUS_TTL: Duration = Duration::from_secs(5);
 
 impl DiagnosticsServiceImpl {
     pub fn new(
@@ -50,12 +60,33 @@ impl DiagnosticsServiceImpl {
             backend,
             server_base_url,
             server_api_legacy,
+            status: Arc::default(),
+            use_site: Arc::default(),
         }
     }
 
+    async fn fetch_status(&self) -> DomainServerStatus {
+        // Admin-хост отдаёт на этот путь HTML; игроков публикует сайт. Раз
+        // сайт ответил, дальше спрашиваем только его.
+        if !self.use_site.load(Ordering::Relaxed) {
+            let domain =
+                fetch_server_status(&self.backend, &self.server_base_url, self.server_api_legacy)
+                    .await;
+            if !self.server_api_legacy || domain.unavailable_reason.is_empty() {
+                return domain;
+            }
+        }
+        let (site, url) = crate::stats::public_status_endpoint(&self.backend);
+        let domain = fetch_status_url(&site, url).await;
+        self.use_site.store(domain.unavailable_reason.is_empty(), Ordering::Relaxed);
+        domain
+    }
+
     async fn server_status(&self) -> ServerStatusInfo {
+        // Клиенты спрашивают часто; к бэкенду - не чаще раза в 5 секунд.
+        // Замок держится на время запроса, так что параллельные ждут его же.
         let domain: DomainServerStatus =
-            fetch_server_status(&self.backend, &self.server_base_url, self.server_api_legacy).await;
+            self.status.get(STATUS_TTL, || self.fetch_status()).await;
         ServerStatusInfo {
             ping_ms: domain.ping_ms,
             online: domain.online,
@@ -131,11 +162,20 @@ impl DiagnosticsService for DiagnosticsServiceImpl {
         &self,
         _request: Request<Empty>,
     ) -> Result<Response<CrashHistoryResponse>, Status> {
-        let records = self
-            .collector
-            .crash_analysis_history()
-            .await
-            .map_err(domain_to_status)?;
+        // Серверный источник; при его недоступности (на живом Admin-хосте
+        // эндпоинта /api/crash-history нет) — локальные crash-reports.
+        let (records, unavailable_reason) = match self.collector.crash_analysis_history().await {
+            Ok(records) => (records, String::new()),
+            Err(_) => {
+                let local = self.collector.local_crash_history().await;
+                let reason = if local.is_empty() {
+                    "crash_history.unavailable"
+                } else {
+                    "crash_history.local_only"
+                };
+                (local, reason.to_string())
+            }
+        };
         Ok(Response::new(CrashHistoryResponse {
             entries: records
                 .into_iter()
@@ -143,8 +183,13 @@ impl DiagnosticsService for DiagnosticsServiceImpl {
                     crash_id: r.crash_id,
                     status: r.status,
                     text: r.text,
+                    recorded_at_ms: r.recorded_at_ms,
+                    severity: r.severity,
+                    summary: r.summary,
+                    source: r.source,
                 })
                 .collect(),
+            unavailable_reason,
         }))
     }
 

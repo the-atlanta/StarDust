@@ -1,3 +1,4 @@
+use super::game_log::GameLog;
 use super::*;
 
 impl LaunchActor {
@@ -80,7 +81,7 @@ impl LaunchActor {
             Ok(bytes) => blake3::hash(&bytes).to_hex().to_string(),
             Err(_) => String::new(),
         };
-        crate::diagnostics::bundle::CrashArtifacts {
+        let mut artifacts = crate::diagnostics::bundle::CrashArtifacts {
             latest_log_tail,
             crash_reports,
             debug_log,
@@ -96,7 +97,14 @@ impl LaunchActor {
                 server_id: key.server_id.clone(),
                 exit_code: None,
             },
+        };
+        if let Ok(names) = self.deps.fs.read_dir(&instance_dir.join("mods")).await {
+            // Как в оригинале: имена всех jar в mods/, включая сторонние.
+            let mut jars: Vec<String> = names.into_iter().filter(|n| n.ends_with(".jar")).collect();
+            jars.sort();
+            artifacts.env.mods = jars;
         }
+        artifacts
     }
 
     pub(super) async fn watch(
@@ -110,7 +118,11 @@ impl LaunchActor {
         java_version: String,
         manifest: crate::modpack::manifest::Manifest,
     ) {
+        let mut game_log = GameLog::new(&instance_dir, started_at_ms, &op_id);
         loop {
+            if let Some(hub) = &self.deps.logs {
+                game_log.poll(&*self.deps.fs, hub).await;
+            }
             self.deps
                 .clock
                 .sleep(std::time::Duration::from_secs(2))
@@ -127,17 +139,13 @@ impl LaunchActor {
                 return;
             }
             let alive = self.deps.guard.check_alive().await.unwrap_or(ProcessAlive::UnknownPlatform);
-            match alive {
-                ProcessAlive::Alive(_) => {
-                    let _ = self.deps.guard.heartbeat(&op_id).await;
-                    continue;
-                }
-                ProcessAlive::UnknownPlatform => {
-                    // Проба недоступна: полагаемся на try_wait ниже.
-                }
-                ProcessAlive::Dead | ProcessAlive::ReusedPid => {}
-            }
+            // try_wait раньше пробы: завершившийся, но не снятый дочерний
+            // процесс (zombie) проба всё ещё считает живым.
             let exited = self.deps.runner.try_wait(pid).await.ok().flatten();
+            if exited.is_none() && matches!(alive, ProcessAlive::Alive(_)) {
+                let _ = self.deps.guard.heartbeat(&op_id).await;
+                continue;
+            }
             let should_finish = exited.is_some() || matches!(alive, ProcessAlive::Dead | ProcessAlive::ReusedPid);
             if !should_finish {
                 continue;
@@ -152,6 +160,10 @@ impl LaunchActor {
                 started_at_ms,
             });
             let _ = self.deps.guard.clear().await;
+            if let Some(hub) = &self.deps.logs {
+                let crashed = matches!(outcome, LaunchOutcome::Crashed { .. });
+                game_log.finish(&*self.deps.fs, hub, crashed).await;
+            }
             match outcome {
                 LaunchOutcome::Normal => {
                     if let Some(collector) = &self.deps.diagnostics {

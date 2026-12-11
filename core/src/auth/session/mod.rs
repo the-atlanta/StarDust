@@ -79,6 +79,12 @@ struct LoadedSession {
     expires: BTreeMap<String, i64>,
 }
 
+struct PendingCode {
+    challenge_id: String,
+    /// Токены, полученные по введённому коду; забирает поллинг.
+    redeemed: Option<TokenBundle>,
+}
+
 pub struct SessionInner {
     secret: Arc<dyn SecretStore>,
     api: AuthApi,
@@ -93,6 +99,8 @@ pub struct SessionInner {
     cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     challenges: Mutex<HashMap<String, String>>,
     device_cache: Mutex<Option<String>>,
+    /// Идущие 2FA-ожидания по operation_id (см. `link`).
+    codes: Mutex<HashMap<String, PendingCode>>,
     diagnostics: Mutex<Option<Arc<crate::diagnostics::CrashCollector>>>,
 }
 
@@ -124,9 +132,12 @@ mod actor;
 mod flow;
 mod inner_a;
 mod inner_b;
+mod link;
 
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests2;
+#[cfg(test)]
+mod tests_link;

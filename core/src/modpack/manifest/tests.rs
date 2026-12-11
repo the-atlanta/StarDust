@@ -224,4 +224,14 @@ async fn legacy_manifest_maps_public_endpoint_without_token() {
     assert!(!info.manifest.files[0].enabled_by_default);
     assert_eq!(info.manifest.files[0].profiles, vec!["perf".to_string()]);
     assert_eq!(info.manifest.profiles.len(), 1);
+    // Loader version from the legacy manifest must survive into
+    // jvm_policy (the launch installer reads it from there).
+    assert_eq!(
+        info.manifest
+            .jvm_policy
+            .as_ref()
+            .and_then(|v| v.get("loader_version"))
+            .and_then(|v| v.as_str()),
+        Some("0.16")
+    );
 }

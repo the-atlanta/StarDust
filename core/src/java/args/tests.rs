@@ -57,10 +57,13 @@ fn build_args_shape() {
         major: 21,
         collector: GcCollector::ZGc,
         preset: JvmPreset::Performance,
+        memory_mb: 0,
+        proxy_type: "none",
         custom_args: &custom,
         policy: &policy(),
         classpath: vec![PathBuf::from("libs/a.jar"), PathBuf::from("libs/b.jar")],
         natives_path: PathBuf::from("natives"),
+        extra_jvm: &[],
         authlib_injector: Some(PathBuf::from("authlib.jar")),
         main_class: "net.minecraft.client.main.Main".to_string(),
         game_args: &game,
@@ -73,7 +76,8 @@ fn build_args_shape() {
     assert!(args.iter().any(|a| a == "-javaagent:authlib.jar"));
     let main_pos = args.iter().position(|a| a == "net.minecraft.client.main.Main").unwrap();
     assert_eq!(args[main_pos + 1], "--username");
-    assert_eq!(args.last().unwrap(), "-Xss2m", "custom — последними");
+    let custom_pos = args.iter().position(|a| a == "-Xss2m").unwrap();
+    assert!(custom_pos < main_pos, "custom — аргументы JVM, до main class");
     // Ровно один GC-флаг.
     let gc_count = args
         .iter()
@@ -89,14 +93,52 @@ fn build_args_rejects_forbidden_custom() {
         major: 21,
         collector: GcCollector::G1Gc,
         preset: JvmPreset::Balanced,
+        memory_mb: 0,
+        proxy_type: "none",
         custom_args: &custom,
         policy: &policy(),
         classpath: vec![],
         natives_path: PathBuf::from("natives"),
+        extra_jvm: &[],
         authlib_injector: None,
         main_class: "Main".to_string(),
         game_args: &[],
     };
     let err = build_jvm_args(&input).unwrap_err();
     assert_eq!(err.code, "java.policy_rejected");
+}
+
+#[test]
+fn explicit_memory_overrides_preset_and_caps_xms() {
+    let input = BuildArgsInput {
+        major: 21,
+        collector: GcCollector::G1Gc,
+        preset: JvmPreset::Performance,
+        memory_mb: 6144,
+        proxy_type: "builtin_socks",
+        custom_args: &[],
+        policy: &policy(),
+        classpath: vec![],
+        natives_path: PathBuf::from("natives"),
+        extra_jvm: &[],
+        authlib_injector: None,
+        main_class: "Main".to_string(),
+        game_args: &[],
+    };
+    let args = build_jvm_args(&input).unwrap();
+    assert_eq!(args[0], "-Xms2048m", "Xms пресета не выше явного Xmx");
+    assert_eq!(args[1], "-Xmx6144m", "явная память перекрывает пресет");
+    assert!(args.iter().any(|a| a == "-DsocksProxyHost=assets.zeragorn.xyz"));
+    assert!(args.iter().any(|a| a == "-DsocksProxyPort=1080"));
+    assert!(args.iter().any(|a| a == "-Djava.net.useSystemProxies=false"));
+}
+
+#[test]
+fn proxy_args_cover_all_modes() {
+    assert!(proxy_jvm_args("system").contains(&"-Djava.net.useSystemProxies=true".to_string()));
+    let builtin = proxy_jvm_args("builtin");
+    assert!(builtin.contains(&"-Dhttps.proxyPort=3128".to_string()));
+    let none = proxy_jvm_args("none");
+    assert_eq!(none.len(), 3, "у none — только база без хостов");
+    assert_eq!(proxy_jvm_args("неизвестно"), none, "неизвестный режим = none");
 }

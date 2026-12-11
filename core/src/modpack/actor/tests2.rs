@@ -1,7 +1,4 @@
 use super::*;
-use crate::modpack::manifest::{
-    FileSide, LoaderKindDomain, ManifestDependency, ManifestFile, ManifestProfile,
-};
 use crate::ports::fake::{FakeFileSystem, FakeHttpClient};
 use std::path::PathBuf;
 use super::tests::*;

@@ -70,6 +70,7 @@ impl LoaderInstaller for NeoForgeLoaderInstaller {
         .await?;
 
         let spec = SpawnSpec {
+            output: None,
             argv: vec![
                 input.java.java_bin.to_string_lossy().into_owned(),
                 "-jar".to_string(),
@@ -100,6 +101,7 @@ impl LoaderInstaller for NeoForgeLoaderInstaller {
             main_class: NEOFORGE_MAIN_CLASS.to_string(),
             classpath,
             version_id: format!("neoforge-{version_str}"),
+            jvm_args: Vec::new(),
         })
     }
 }

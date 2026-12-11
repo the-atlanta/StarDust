@@ -70,8 +70,18 @@ pub(super) async fn execute_flow(
         );
         return;
     }
+    if flow == FlowKind::Login {
+        inner.await_code(&op_id, &challenge.challenge_id);
+    }
     inner.set_phase(&op_id, "auth.awaiting_telegram", 0.2);
     inner.registry.set_hint(&op_id, challenge.hint.clone());
+    if is_reset {
+        // Клиент завершит сброс вызовом ConfirmPasswordReset с этим id
+        // (бэкенд вернул его в поле challenge ответа на старт сброса).
+        inner
+            .registry
+            .set_challenge_id(&op_id, challenge.challenge_id.clone());
+    }
     let expected = match flow {
         FlowKind::Passwordless => ExpectedPurpose::Passwordless,
         FlowKind::PasswordReset => ExpectedPurpose::Reset,

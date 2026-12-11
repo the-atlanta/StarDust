@@ -1,4 +1,3 @@
-use super::*;
 
 pub(super) fn find_ascii_ci(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() || from > haystack.len() - needle.len() {

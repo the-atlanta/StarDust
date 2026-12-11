@@ -1,6 +1,6 @@
 use super::*;
 use crate::modpack::manifest::{
-    FileSide, LoaderKindDomain, ManifestDependency, ManifestProfile,
+    FileSide, LoaderKindDomain,
 };
 use proptest::prelude::*;
 
@@ -35,6 +35,7 @@ pub(super) fn manifest_with(files: Vec<ManifestFile>) -> Manifest {
         profiles: Vec::new(),
         cdn_hosts: vec!["cdn.example".to_string()],
         external_mod_policy: ExternalModPolicy::AuditOnly,
+        block_rules: Vec::new(),
         jvm_policy: None,
     }
 }

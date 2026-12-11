@@ -19,7 +19,9 @@ pub(super) fn library_rel_path(lib: &LibraryEntry, classifier: Option<&str>) -> 
     let group = parts.next().unwrap_or("");
     let artifact = parts.next().unwrap_or("");
     let version = parts.next().unwrap_or("");
-    let classifier_suffix = match classifier {
+    // Современные natives (LWJGL) несут classifier четвёртой частью имени.
+    // Без него jar натива ложится поверх основного jar той же версии.
+    let classifier_suffix = match classifier.or_else(|| parts.next()) {
         Some(c) => format!("-{c}"),
         None => String::new(),
     };

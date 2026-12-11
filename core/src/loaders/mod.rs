@@ -34,6 +34,7 @@ pub struct LoaderInstallOutput {
     pub main_class: String,
     pub classpath: Vec<PathBuf>,
     pub version_id: String,
+    pub jvm_args: Vec<String>,
 }
 
 #[async_trait]
@@ -126,7 +127,7 @@ mod tests {
 
     fn test_downloader(fake: FakeHttpClient, fs: Arc<FakeFileSystem>) -> Arc<Downloader> {
         let resolver = FakeDnsResolver::new();
-        for host in ["maven.fabricmc.net", "maven.neoforged.net"] {
+        for host in ["maven.fabricmc.net", "meta.fabricmc.net", "maven.neoforged.net"] {
             resolver.add(host, vec!["93.184.216.34".parse::<IpAddr>().unwrap()]);
         }
         let backend = Arc::new(BackendClient::new(
@@ -134,6 +135,7 @@ mod tests {
             AllowlistPolicy {
                 allowed_hosts: vec![
                     "maven.fabricmc.net".to_string(),
+                    "meta.fabricmc.net".to_string(),
                     "maven.neoforged.net".to_string(),
                 ],
                 allow_private_dev: false,
@@ -178,27 +180,31 @@ mod tests {
     #[tokio::test]
     async fn fabric_install_on_fake() {
         let fake = FakeHttpClient::new();
-        let loader_jar = b"fabric-loader-jar";
-        let intermediary_jar = b"intermediary-jar";
-        for (url, content) in [
-            (
-                "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar",
-                loader_jar.as_slice(),
-            ),
-            (
-                "https://maven.fabricmc.net/net/fabricmc/intermediary/1.21.1/intermediary-1.21.1.jar",
-                intermediary_jar.as_slice(),
-            ),
-        ] {
-            fake.add_route(
-                "GET",
-                &format!("{url}.sha1"),
-                200,
-                vec![],
-                vec![sha1_hex(content).into_bytes()],
-            );
-            fake.add_route("GET", url, 200, vec![], vec![content.to_vec()]);
-        }
+        let jar = b"fabric-loader-jar";
+        let asm = b"asm-jar";
+        let profile = format!(
+            r#"{{"mainClass":"{FABRIC_MAIN_CLASS}","arguments":{{"jvm":["-Dfabric=1"]}},"libraries":[
+                {{"name":"org.ow2.asm:asm:9.0","url":"https://maven.fabricmc.net/","sha1":"{}"}},
+                {{"name":"net.fabricmc:fabric-loader:0.16.9","url":"https://maven.fabricmc.net/"}}]}}"#,
+            sha1_hex(asm)
+        );
+        fake.add_route(
+            "GET",
+            "https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.9/profile/json",
+            200,
+            vec![],
+            vec![profile.into_bytes()],
+        );
+        fake.add_route(
+            "GET",
+            "https://maven.fabricmc.net/org/ow2/asm/asm/9.0/asm-9.0.jar",
+            200,
+            vec![],
+            vec![asm.to_vec()],
+        );
+        let url = "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar";
+        fake.add_route("GET", &format!("{url}.sha1"), 200, vec![], vec![sha1_hex(jar).into_bytes()]);
+        fake.add_route("GET", url, 200, vec![], vec![jar.to_vec()]);
         let fs = Arc::new(FakeFileSystem::new());
         let downloader = test_downloader(fake, fs.clone());
         let installer = loader_installer(&LoaderKindDomain::Fabric).unwrap();
@@ -220,6 +226,7 @@ mod tests {
             assert!(fs.exists(path).await, "classpath {path:?} должен существовать");
         }
         assert!(output.version_id.contains("fabric-loader-0.16.9"));
+        assert_eq!(output.jvm_args, vec!["-Dfabric=1".to_string()]);
     }
 
     #[tokio::test]

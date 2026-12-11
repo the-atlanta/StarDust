@@ -162,19 +162,7 @@ impl CrashCollector {
                 Ok(entries
                     .iter()
                     .filter(|e| e.get("eventType").and_then(|v| v.as_str()) == Some("client_crash"))
-                    .map(|e| CrashAnalysisRecord {
-                        crash_id: e.get("id").map(|v| v.to_string()).unwrap_or_default(),
-                        status: e
-                            .get("aiStatus")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("unknown")
-                            .to_string(),
-                        text: match e.get("aiAnalysis") {
-                            Some(serde_json::Value::String(s)) => s.clone(),
-                            Some(other) => other.to_string(),
-                            None => String::new(),
-                        },
-                    })
+                    .map(legacy_history_entry)
                     .collect())
             }
             DiagnosticsMode::New => {
@@ -204,15 +192,109 @@ impl CrashCollector {
                     bytes
                 };
                 #[derive(serde::Deserialize)]
-                struct Wire { crash_id: String, status: String, #[serde(default)] text: String }
+                struct Wire {
+                    crash_id: String,
+                    status: String,
+                    #[serde(default)] text: String,
+                    #[serde(default)] recorded_at_ms: i64,
+                    #[serde(default)] severity: String,
+                    #[serde(default)] summary: String,
+                }
                 let wire: Vec<Wire> = serde_json::from_slice(&bytes)
                     .map_err(|_| DomainError::new(ErrorKind::IntegrityMismatch, "diagnostics.bad_history", false))?;
                 Ok(wire
                     .into_iter()
                     .filter(|w| own_ids.contains(&w.crash_id))
-                    .map(|w| CrashAnalysisRecord { crash_id: w.crash_id, status: w.status, text: w.text })
+                    .map(|w| CrashAnalysisRecord {
+                        crash_id: w.crash_id,
+                        status: w.status,
+                        text: w.text,
+                        recorded_at_ms: w.recorded_at_ms,
+                        severity: w.severity,
+                        summary: w.summary,
+                        source: "server".to_string(),
+                    })
                     .collect())
             }
         }
+    }
+}
+
+/// Legacy-запись `/api/crash-history` (auth-server `ServerLogEntry`):
+/// id/recordedAt/summary + aiStatus/aiAnalysis{summary,cause,suggestion,
+/// severity,error}. Текст для UI собираем человекочитаемо вместо сырого
+/// JSON (как было до аддитивных полей).
+fn legacy_history_entry(e: &serde_json::Value) -> CrashAnalysisRecord {
+    let text_of = |key: &str| e["aiAnalysis"][key].as_str().unwrap_or_default().to_string();
+    let analysis = e.get("aiAnalysis");
+    let severity_raw = text_of("severity").to_lowercase();
+    let severity = ["low", "medium", "high", "critical"]
+        .contains(&severity_raw.as_str())
+        .then(|| severity_raw)
+        .unwrap_or_default();
+    let summary = e["summary"]
+        .as_str()
+        .map(str::to_string)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| text_of("summary"));
+    let text = match analysis {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(obj) if obj.is_object() => {
+            let mut parts = vec![text_of("summary"), text_of("cause"), text_of("suggestion")]
+                .into_iter()
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>();
+            if parts.is_empty() {
+                let error = text_of("error");
+                if !error.is_empty() {
+                    parts.push(error);
+                }
+            }
+            parts.join("\n")
+        }
+        _ => summary.clone(),
+    };
+    CrashAnalysisRecord {
+        crash_id: e["id"].as_str().map(str::to_string).unwrap_or_else(|| e["id"].to_string()),
+        status: e["aiStatus"].as_str().unwrap_or("pending").to_string(),
+        text,
+        recorded_at_ms: e["recordedAt"].as_str()
+            .and_then(crate::diagnostics::history::parse_rfc3339_ms)
+            .unwrap_or(0),
+        severity,
+        summary,
+        source: "server".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::legacy_history_entry;
+
+    #[test]
+    fn legacy_entry_extracts_date_severity_and_text() {
+        let done: serde_json::Value = serde_json::from_str(
+            r#"{"id":42,"eventType":"client_crash","recordedAt":"2026-12-08T14:20:00+03:00","summary":"Игра упала","aiStatus":"done","aiAnalysis":{"summary":"OOM","cause":"мало памяти","suggestion":"подними -Xmx","severity":"HIGH"}}"#,
+        )
+        .unwrap();
+        let record = legacy_history_entry(&done);
+        assert_eq!(record.crash_id, "42");
+        assert_eq!(record.status, "done");
+        assert_eq!(record.severity, "high");
+        assert_eq!(record.summary, "Игра упала");
+        assert_eq!(record.text, "OOM\nмало памяти\nподними -Xmx");
+        let utc = crate::diagnostics::history::parse_rfc3339_ms("2026-12-08T11:20:00Z").unwrap();
+        assert_eq!(record.recorded_at_ms, utc);
+        assert_eq!(record.source, "server");
+
+        let pending: serde_json::Value = serde_json::from_str(
+            r#"{"id":"7","eventType":"client_crash","recordedAt":null,"summary":"Краш","aiStatus":null,"aiAnalysis":null}"#,
+        )
+        .unwrap();
+        let record = legacy_history_entry(&pending);
+        assert_eq!(record.status, "pending", "null-aiStatus = разбор ещё не готов");
+        assert_eq!(record.severity, "");
+        assert_eq!(record.recorded_at_ms, 0);
+        assert_eq!(record.text, "Краш");
     }
 }

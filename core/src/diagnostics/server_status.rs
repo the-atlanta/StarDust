@@ -33,6 +33,10 @@ struct LegacyStatusDto {
     online: Option<bool>,
     #[serde(default, rename = "onlineCount")]
     online_count: Option<i32>,
+    // Живой сервер поле пока не отдаёт (ServerStatusDto без max) —
+    // парсим толерантно: появится в ответе, подхватится само.
+    #[serde(default, rename = "maxPlayers")]
+    max_players: Option<i32>,
     #[serde(default)]
     players: Option<Vec<String>>,
     #[serde(default)]
@@ -49,7 +53,7 @@ impl From<LegacyStatusDto> for ServerStatusInfo {
             ping_ms: None,
             online: dto.online,
             players_online: dto.online_count,
-            players_max: None,
+            players_max: dto.max_players,
             tps: dto.tps,
             mspt: dto.mspt,
             last_update_secs: dto.last_update_secs,
@@ -74,6 +78,11 @@ pub async fn fetch_server_status(
         };
     }
     let url = format!("{}/public/server-status", server_base_url.trim_end_matches('/'));
+    fetch_status_url(backend, url).await
+}
+
+/// Тот же JSON по полному адресу (публичный сайт отдаёт его под `/admin`).
+pub async fn fetch_status_url(backend: &BackendClient, url: String) -> ServerStatusInfo {
     let started = Instant::now();
     let parsed = backend
         .execute_json::<LegacyStatusDto>(
@@ -138,7 +147,24 @@ mod tests {
         assert_eq!(info.player_names, vec!["alice".to_string(), "bob".to_string()]);
         assert_eq!(info.tps, Some(19.9));
         assert_eq!(info.last_update_secs, Some(4));
+        assert_eq!(info.players_max, None, "живой сервер maxPlayers не шлёт — честный None");
         assert!(info.unavailable_reason.is_empty());
+    }
+
+    #[tokio::test]
+    async fn max_players_parsed_when_server_sends_it() {
+        let fake = FakeHttpClient::new();
+        fake.add_route(
+            "GET",
+            "http://127.0.0.1:8080/public/server-status",
+            200,
+            vec![("content-type".to_string(), "application/json".to_string())],
+            vec![br#"{"online":true,"onlineCount":7,"maxPlayers":20,"players":[],"tps":20.0,"mspt":1.0,"lastUpdateSecs":1}"#.to_vec()],
+        );
+        let backend = test_backend(fake);
+        let info = fetch_server_status(&backend, "http://127.0.0.1:8080", true).await;
+        assert_eq!(info.players_max, Some(20));
+        assert_eq!(info.players_online, Some(7));
     }
 
     #[tokio::test]

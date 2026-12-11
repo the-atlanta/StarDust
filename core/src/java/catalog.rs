@@ -47,8 +47,10 @@ pub struct JavaCatalogEntry {
 
 fn temurin_url(major: u32, os: &str, arch: &str) -> String {
     let os = if os == "macos" { "mac" } else { os };
+    // Adoptium binary API: /v3/binary/latest/{feature}/{release_type}/… —
+    // the release type is its own segment ("25/ga/…"); "25-ga/…" 404s.
     format!(
-        "https://api.adoptium.net/v3/binary/latest/{major}-ga/{os}/{arch}/jdk/hotspot/normal/eclipse"
+        "https://api.adoptium.net/v3/binary/latest/{major}/ga/{os}/{arch}/jdk/hotspot/normal/eclipse"
     )
 }
 
@@ -120,5 +122,17 @@ mod tests {
             .unwrap();
         assert!(temurin21.download_url.contains("api.adoptium.net"), "{}", temurin21.download_url);
         assert!(temurin21.download_url.contains("/mac/"), "macos нормализуется в mac: {}", temurin21.download_url);
+        assert_eq!(
+            temurin21.download_url,
+            "https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse"
+        );
+        let temurin25 = entries
+            .iter()
+            .find(|e| e.vendor == JavaVendor::Temurin && e.major == 25)
+            .unwrap();
+        assert_eq!(
+            temurin25.download_url,
+            "https://api.adoptium.net/v3/binary/latest/25/ga/mac/aarch64/jdk/hotspot/normal/eclipse"
+        );
     }
 }

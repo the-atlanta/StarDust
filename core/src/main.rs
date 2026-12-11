@@ -5,6 +5,7 @@
 
 mod wire;
 mod wire2;
+mod wire_launch;
 
 use tracing_subscriber::EnvFilter;
 

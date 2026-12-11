@@ -138,6 +138,43 @@ pub struct Manifest {
     pub cdn_hosts: Vec<String>,
     #[serde(default)]
     pub external_mod_policy: ExternalModPolicy,
+    /// Запрещённые чужие моды для `Block`; пусто — запрещены все.
+    #[serde(default)]
+    pub block_rules: Vec<BlockRule>,
     #[serde(default)]
     pub jvm_policy: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockRule {
+    #[serde(default, alias = "nameSubstring")]
+    pub name_substring: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
+}
+
+impl BlockRule {
+    pub fn matches(&self, file_name: &str, sha256_hex: &str) -> bool {
+        let by_name = self.name_substring.as_deref().is_some_and(|part| {
+            !part.is_empty() && file_name.to_lowercase().contains(&part.to_lowercase())
+        });
+        by_name || self.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(sha256_hex))
+    }
+}
+
+#[cfg(test)]
+mod block_rule_tests {
+    use super::BlockRule;
+
+    #[test]
+    fn rule_matches_name_or_hash_only() {
+        let rules = [
+            BlockRule { name_substring: Some("tweakeroo".into()), sha256: None },
+            BlockRule { name_substring: None, sha256: Some("ABC".into()) },
+        ];
+        let hit = |name: &str, hash: &str| rules.iter().any(|r| r.matches(name, hash));
+        assert!(hit("Tweakeroo-1.0.jar", "00"));
+        assert!(hit("x.jar", "abc"));
+        assert!(!hit("my-own-mod.jar", "00"));
+    }
 }

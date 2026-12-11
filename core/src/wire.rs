@@ -12,7 +12,7 @@ use stardust_core::ports::clock::SystemClock;
 use stardust_core::ports::local_store::RedbLocalStore;
 use stardust_core::ports::{FileSystem, RealFileSystem, SystemIdGen};
 use stardust_core::settings::SettingsActor;
-use stardust_core::{Config, CoreDeps};
+use stardust_core::Config;
 
 pub(super) struct BuiltCore {
     pub(super) addr: SocketAddr,
@@ -32,6 +32,7 @@ pub(super) struct BuiltCore {
     pub(super) java_resolver: Arc<stardust_core::java::resolver::JavaResolver>,
     pub(super) diagnostics: Arc<stardust_core::diagnostics::CrashCollector>,
     pub(super) server_url: String,
+    pub(super) auth_url: String,
     pub(super) server_api_legacy: bool,
     pub(super) map: Arc<stardust_core::map::MapProxy>,
     pub(super) demo_mode: bool,
@@ -87,10 +88,18 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
     let allow_private_dev = server_url_parsed.scheme() == "http"
         && (server_host.eq_ignore_ascii_case("localhost")
             || server_host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false));
+    let auth_host = url::Url::parse(&config.auth_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_string()))
+        .unwrap_or_default();
+    let mut allowed_hosts = vec![server_host];
+    if !auth_host.is_empty() && !allowed_hosts.contains(&auth_host) {
+        allowed_hosts.push(auth_host);
+    }
     let backend = Arc::new(BackendClient::new(
         Arc::new(ReqwestHttpClient::new()),
         AllowlistPolicy {
-            allowed_hosts: vec![server_host],
+            allowed_hosts,
             allow_private_dev,
         },
         Arc::new(SystemDnsResolver),
@@ -98,7 +107,7 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
     // Локальный прокси карты: поднимается вместе с ядром на loopback.
     let map = stardust_core::map::MapProxy::new(backend.clone(), settings.clone());
     let api = if config.server_api_legacy {
-        AuthApi::legacy_with_base_url(backend.clone(), config.server_url.clone())
+        AuthApi::legacy_with_base_url(backend.clone(), config.auth_url.clone())
     } else {
         AuthApi::with_base_url(backend.clone(), config.server_url.clone())
     };
@@ -194,9 +203,14 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
     auth.set_diagnostics(diagnostics.clone());
     let runner: Arc<dyn stardust_core::ports::process::ProcessRunner> =
         Arc::new(stardust_core::ports::process::RealProcessRunner::new());
+    // Adoptium binary API redirects to GitHub release assets; the
+    // redirect hops are validated too, so both hosts must be allowed.
     let java_backend = backend.with_extra_hosts(&[
         "api.adoptium.net".to_string(),
         "corretto.aws".to_string(),
+        "github.com".to_string(),
+        "objects.githubusercontent.com".to_string(),
+        "release-assets.githubusercontent.com".to_string(),
     ]);
     let java_downloader = Arc::new(stardust_core::downloader::Downloader::new(
         java_backend,
@@ -211,62 +225,22 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
         paths.clone(),
         runner.clone(),
     ));
-    let mojang_backend = backend.with_extra_hosts(&[
-        "piston-meta.mojang.com".to_string(),
-        "libraries.minecraft.net".to_string(),
-        "resources.download.minecraft.net".to_string(),
-        "piston-data.mojang.com".to_string(),
-    ]);
-    let catalog_downloader = Arc::new(stardust_core::downloader::Downloader::new(
-        mojang_backend.clone(),
-        fs.clone(),
-        Arc::new(SystemClock),
-        Arc::new(SystemIdGen),
-        pool.clone(),
-    ));
-    let loaders_backend = backend.with_extra_hosts(&[
-        "maven.fabricmc.net".to_string(),
-        "maven.neoforged.net".to_string(),
-    ]);
-    let loaders_downloader = Arc::new(stardust_core::downloader::Downloader::new(
-        loaders_backend,
-        fs.clone(),
-        Arc::new(SystemClock),
-        Arc::new(SystemIdGen),
-        pool.clone(),
-    ));
-    let guard = Arc::new(stardust_core::minecraft::process_guard::ProcessGuard::with_paths(
-        local_store.clone(),
-        fs.clone(),
-        runner.clone(),
-        Arc::new(SystemClock),
-        paths.clone(),
-    ));
-    let launch = stardust_core::minecraft::launch::LaunchActor::spawn(
-        stardust_core::minecraft::launch::LaunchDeps {
-            sync: Arc::new(stardust_core::minecraft::launch::GameDirSyncPort {
-                actor: modpack.actor.clone(),
-            }),
-            java: java_resolver.clone(),
-            catalog: Arc::new(stardust_core::minecraft::catalog::MinecraftCatalog::new(
-                mojang_backend,
-                catalog_downloader,
-                fs.clone(),
-            )),
-            downloader: loaders_downloader,
-            runner: runner.clone(),
-            guard,
-            settings: settings.clone(),
-            registry: registry.clone(),
-            clock: Arc::new(SystemClock),
-            session: auth.clone(),
-            modpack: modpack.clone(),
-            fs: fs.clone(),
-            paths: paths.clone(),
-            logs: Some(logs.clone()),
-            diagnostics: Some(diagnostics.clone()),
-        },
-    );
+    let launch = crate::wire_launch::build_launch(crate::wire_launch::LaunchParts {
+        config: &config,
+        backend: backend.clone(),
+        fs: fs.clone(),
+        paths: paths.clone(),
+        runner: runner.clone(),
+        registry: registry.clone(),
+        pool: pool.clone(),
+        local_store: local_store.clone(),
+        settings: settings.clone(),
+        logs: logs.clone(),
+        auth: auth.clone(),
+        modpack: modpack.clone(),
+        java_resolver: java_resolver.clone(),
+        diagnostics: diagnostics.clone(),
+    })?;
     Ok(BuiltCore {
         addr,
         backend,
@@ -285,6 +259,7 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
         java_resolver,
         diagnostics,
         server_url: config.server_url.clone(),
+        auth_url: config.auth_url,
         server_api_legacy: config.server_api_legacy,
         map,
         demo_mode: matches!(std::env::var("STARDUST_DEMO_MODE").as_deref(), Ok("1") | Ok("true")),

@@ -56,6 +56,10 @@ impl SessionInner {
             .lock()
             .expect("SessionActor cancels mutex отравлен")
             .remove(op_id);
+        self.codes
+            .lock()
+            .expect("SessionActor codes mutex отравлен")
+            .remove(op_id);
     }
 
     pub(super) fn set_phase(&self, op_id: &str, phase: &str, progress: f64) {
@@ -154,9 +158,17 @@ impl SessionInner {
 
     pub(super) async fn store_tokens_locked(&self, tokens: &TokenBundle) -> Result<()> {
         let profile = &tokens.profile;
-        let previous: Option<CurrentIndex> = match self.secret.get("session:current").await? {
-            Some(raw) => serde_json::from_str(&raw).ok(),
-            None => None,
+        // Нечитаемый прежний индекс (другая сборка ядра) не блокирует вход.
+        let previous: Option<CurrentIndex> = match self.secret.get("session:current").await {
+            Ok(Some(raw)) => serde_json::from_str(&raw).ok(),
+            Ok(None) => None,
+            Err(err) => {
+                self.log(
+                    LogLevelDomain::Warn,
+                    format!("auth: previous session unreadable code={}", err.code),
+                );
+                None
+            }
         };
         let generation = match &previous {
             Some(prev) if prev.profile_id == profile.profile_id => prev.generation,
@@ -216,6 +228,17 @@ impl SessionInner {
             .write_atomic(&self.paths.profile_cache(), &bytes, 0o600)
             .await?;
         Ok(())
+    }
+
+    pub(super) async fn rename_cached(&self, username: &str) -> Result<()> {
+        let _guard = self.op_lock.lock().await;
+        let raw = self.fs.read(&self.paths.profile_cache()).await?;
+        let mut cache: CacheFile = serde_json::from_slice(&raw).map_err(|_| {
+            DomainError::new(ErrorKind::CorruptState, "auth.session_desync", false)
+        })?;
+        cache.profile.username = username.to_string();
+        let bytes = serde_json::to_vec(&cache).expect("CacheFile сериализуется");
+        self.fs.write_atomic(&self.paths.profile_cache(), &bytes, 0o600).await
     }
 
     pub(super) async fn store_tokens(&self, tokens: &TokenBundle) -> Result<()> {

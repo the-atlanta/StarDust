@@ -94,6 +94,12 @@ message OperationSnapshot {
   optional int64 eta_secs = 10;
   // Подсказка бэкенда для ожидания (напр. «Подтвердите вход в Telegram»).
   optional string hint = 11;
+  // Только для операции сброса пароля: challenge_id, который бэкенд
+  // вернул при старте сброса (Legacy: поле `challenge` в ответе
+  // /api/password/reset). Клиент передаёт его в ConfirmPasswordReset
+  // после подтверждения в Telegram. Токеном не является. В остальных
+  // операциях отсутствует.
+  optional string challenge_id = 12;
 }
 
 message SubscribeOperationRequest {
@@ -154,6 +160,17 @@ message Settings {
   string jvm_preset = 7;
   repeated string jvm_custom_args = 8;
   string update_channel = 9;
+  // Выделяемая память JVM (МБ). 0 — решает jvm_preset (balanced 4096 и т.д.);
+  // явное значение (слайдер UI) перекрывает пресет при запуске.
+  uint32 memory_mb = 10;
+  // Источник Java: "auto" | "temurin" | "corretto" | "microsoft" |
+  // "zulu" | "system" | "custom". Ядро учитывает его при запуске.
+  string java_provider = 11;
+  // Путь к java при java_provider="custom"; отсутствует — не задан.
+  optional string java_custom_path = 12;
+  // Прокси JVM игры: "none" | "system" | "builtin" | "builtin_socks"
+  // (как в оригинальном лаунчере; проксирует JVM аргументы игры).
+  string proxy_type = 13;
 }
 
 // Частичное обновление: отсутствующее поле не меняется.
@@ -168,6 +185,11 @@ message SettingsPatch {
   // Repeated: пустой список в patch означает «не менять» (presence у repeated нет).
   repeated string jvm_custom_args = 8;
   optional string update_channel = 9;
+  optional uint32 memory_mb = 10;
+  optional string java_provider = 11;
+  // Пустая строка в патче очищает сохранённый путь.
+  optional string java_custom_path = 12;
+  optional string proxy_type = 13;
 }
 
 // Базовый сервис ядра. Живёт локально (unix socket / loopback).
@@ -297,6 +319,21 @@ message FinishPasskeyLoginRequest {
   bytes user_handle = 4;
 }
 
+message SubmitCodeRequest {
+  string operation_id = 1;
+  string code = 2;
+}
+
+message TelegramLink {
+  string code = 1;
+  string bot_username = 2;
+  string deep_link = 3;
+}
+
+message AccountInfo {
+  bool telegram_linked = 1;
+}
+
 service AuthService {
   rpc Login(CredentialsRequest) returns (OperationStarted);
   rpc Register(CredentialsRequest) returns (OperationStarted);
@@ -311,6 +348,9 @@ service AuthService {
   rpc FinishPasskeyRegistration(FinishPasskeyRegistrationRequest) returns (Empty);
   rpc StartPasskeyLogin(StartPasskeyLoginRequest) returns (StartPasskeyLoginResponse);
   rpc FinishPasskeyLogin(FinishPasskeyLoginRequest) returns (OperationStarted);
+  rpc SubmitCode(SubmitCodeRequest) returns (Empty);
+  rpc StartTelegramLink(Empty) returns (TelegramLink);
+  rpc GetAccountInfo(Empty) returns (AccountInfo);
 }
 
 message ManifestState {
@@ -336,6 +376,16 @@ message ModChoiceInfo {
   string path = 2;
   bool enabled = 3;
   bool present = 4;
+  // Игрок может выключить мод; остальное ставится всегда.
+  bool optional = 5;
+  // Из fabric.mod.json; пусто, если jar ещё не скачан или без метаданных.
+  string display_name = 6;
+  string version = 7;
+  // Размер файла в байтах из манифеста; отсутствует, если манифест
+  // размер не даёт (ядро не выдумывает — клиент показывает прочерк).
+  optional uint64 size_bytes = 8;
+  // Описание из fabric.mod.json jar; пусто, если не скачан/нет описания.
+  string description = 9;
 }
 
 message ModChoicesResponse {
@@ -377,7 +427,26 @@ service ModpackService {
   rpc SetModEnabled(SetModEnabledRequest) returns (SetModEnabledResponse);
   rpc SelectProfile(SelectProfileRequest) returns (Empty);
   rpc SyncNow(SyncNowRequest) returns (OperationStarted);
+  // Шейдерпаки и ресурс-паки инстанса: файлы из манифеста плюс файлы,
+  // уже лежащие в shaderpacks//resourcepacks/ на диске (в т.ч.
+  // поставленные через Modrinth и не входящие в манифест).
+  rpc ListPackFiles(GetInstanceRequest) returns (ListPackFilesResponse);
   rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
+}
+
+message PackFileInfo {
+  // "shaderpacks" | "resourcepacks" (первый сегмент пути).
+  string kind = 1;
+  // Полный путь в инстансе, напр. "shaderpacks/water.zip".
+  string path = 2;
+  string file_name = 3;
+  optional uint64 size_bytes = 4;
+  // true — файл из манифеста сборки; false — только на диске.
+  bool in_manifest = 5;
+}
+
+message ListPackFilesResponse {
+  repeated PackFileInfo files = 1;
 }
 
 message LaunchRequest {
@@ -401,6 +470,14 @@ message JavaState {
   uint32 major = 3;
   string path = 4;
   optional string cve_warning = 5;
+  // Строка версии из пробы `--version` (напр. "21.0.5"); пусто — не пробировалась.
+  string version_string = 6;
+  // Откуда runtime: "managed" | "system" | "custom"; пусто — неизвестно.
+  string source = 7;
+}
+
+message ListJavaRuntimesResponse {
+  repeated JavaState runtimes = 1;
 }
 
 message GameState {
@@ -425,6 +502,9 @@ service MinecraftService {
   rpc GetGameState(Empty) returns (GameState);
   rpc SubscribeGameState(Empty) returns (stream GameState);
   rpc GetJavaState(Empty) returns (JavaState);
+  // Все установленные Java на машине: managed (все вендоры/мажоры из
+  // каталога, найденные на диске) и системные из поиска PATH/JAVA_HOME.
+  rpc ListJavaRuntimes(Empty) returns (ListJavaRuntimesResponse);
   rpc EnsureJava(LaunchRequest) returns (JavaState);
   rpc SubscribeOperation(SubscribeOperationRequest) returns (stream OperationSnapshot);
 }
@@ -441,6 +521,16 @@ message CrashAnalysisInfo {
   string crash_id = 1;
   string status = 2;
   string text = 3;
+  // Момент записи краша (epoch ms); 0 — неизвестно.
+  int64 recorded_at_ms = 4;
+  // Серьёзность разбора сервера: "low"|"medium"|"high"|"critical";
+  // пусто — разбора нет (в т.ч. все локальные записи).
+  string severity = 5;
+  // Короткая сводка: summary сервера или первая значимая строка
+  // локального crash-report.
+  string summary = 6;
+  // "server" | "local" — откуда взята запись.
+  string source = 7;
 }
 
 message SupportBundleInfo {
@@ -483,6 +573,11 @@ message PendingCrashesResponse {
 
 message CrashHistoryResponse {
   repeated CrashAnalysisInfo entries = 1;
+  // Пусто — записи с сервера. "crash_history.local_only" — серверная
+  // история недоступна (эндпоинта /api/crash-history нет или ошибка) и
+  // записи выведены из локальных crash-reports инстансов.
+  // "crash_history.unavailable" — недоступны оба источника.
+  string unavailable_reason = 2;
 }
 
 message DrainReportInfo {
@@ -604,6 +699,9 @@ message GetPlayerSkinResponse {
   SkinModel model = 2;
   optional bytes cape_png = 3;
   AssetSource source = 4;
+  // Skin markup JSON (face and fingers, version 1), when one exists. Only
+  // looked up for requests by username.
+  optional bytes markup_json = 5;
 }
 
 message GetItemIconRequest {
@@ -619,9 +717,240 @@ message GetItemIconResponse {
   AssetSource source = 3;
 }
 
+message LeaderboardEntry {
+  uint32 rank = 1;
+  string username = 2;
+  uint64 value = 3;
+}
+
+// Server rating from the public site. playtime is in seconds, distance in
+// centimetres, deaths and blocks_mined are counts.
+message Leaderboards {
+  repeated LeaderboardEntry playtime = 1;
+  repeated LeaderboardEntry deaths = 2;
+  repeated LeaderboardEntry blocks_mined = 3;
+  repeated LeaderboardEntry distance = 4;
+  // The site did not answer; these are the last cached boards.
+  bool stale = 5;
+}
+
+message GetPlayerAvatarRequest {
+  string username = 1;
+}
+
+message PlayerAvatar {
+  bytes png = 1;
+}
+
+service ServerStatsService {
+  rpc GetLeaderboards(Empty) returns (Leaderboards);
+  rpc GetPlayerAvatar(GetPlayerAvatarRequest) returns (PlayerAvatar);
+}
+
 service AssetsService {
   rpc GetPlayerSkin(GetPlayerSkinRequest) returns (GetPlayerSkinResponse);
   rpc GetItemIcon(GetItemIconRequest) returns (GetItemIconResponse);
+}
+
+// Account tab: profile, name style, security and the player model.
+message NameBadge {
+  int32 id = 1;
+  string emoji = 2;
+  string label = 3;
+  // "#rrggbb"
+  string color = 4;
+}
+
+message NameGradient {
+  int32 id = 1;
+  string label = 2;
+  string color_start = 3;
+  string color_end = 4;
+}
+
+// Optional parts are absent when the backend does not give them.
+message AccountProfile {
+  string username = 1;
+  string uuid = 2;
+  bool is_admin = 3;
+  bool telegram_linked = 4;
+  optional string ban_reason = 5;
+  repeated NameBadge badges = 6;
+  repeated NameGradient gradients = 7;
+  optional int32 active_badge_id = 8;
+  optional int32 active_gradient_id = 9;
+  optional int64 coins = 10;
+  optional int64 playtime_secs = 11;
+  // Последний подтверждённый заход на сервер Minecraft (RFC 3339,
+  // из GET /api/stats `lastJoinedAt`); отсутствует, если сервер не
+  // отдаёт или игрок ни разу не заходил.
+  optional string last_joined_at = 12;
+}
+
+message SetNameStyleRequest {
+  optional int32 badge_id = 1;
+  optional int32 gradient_id = 2;
+}
+
+message ChangeUsernameRequest {
+  string new_username = 1;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message PasswordRequest {
+  string password = 1;
+}
+
+message UploadSkinRequest {
+  bytes png = 1;
+  SkinModel model = 2;
+}
+
+// Copies the skin and cape of a Mojang account (name or UUID).
+message ImportSkinRequest {
+  string source = 1;
+  bool keep_synced = 2;
+}
+
+// The core draws the model; without skin_png it uses the account's own skin
+// and cape.
+message RenderPlayerRequest {
+  float yaw_degrees = 1;
+  float pitch_degrees = 2;
+  bool hide_cape = 3;
+  optional bytes skin_png = 4;
+  SkinModel model = 5;
+  uint32 width = 6;
+  uint32 height = 7;
+  // A pose of the skin library ("stand" when empty).
+  string pose = 8;
+}
+
+// A baked turntable: `frames` evenly spaced yaws, one message each, starting
+// at the requested yaw and then filling the circle coarse to fine.
+message RenderTurntableRequest {
+  RenderPlayerRequest player = 1;
+  uint32 frames = 2;
+}
+
+message TurntableFrame {
+  // Yaw of this frame is index * 360 / frames degrees.
+  uint32 index = 1;
+  bytes png = 2;
+  bool has_cape = 3;
+}
+
+// Text in the game's own font, drawn from the installed client's assets.
+message TextRun {
+  string text = 1;
+  // "#rrggbb"
+  string color = 2;
+  // Gradient end; solid color when empty.
+  string end_color = 3;
+}
+
+message RenderTextRequest {
+  repeated TextRun runs = 1;
+  // Output pixels per font pixel (2..8).
+  uint32 scale = 2;
+}
+
+message RenderTextResponse {
+  bytes png = 1;
+}
+
+service AccountService {
+  rpc RenderText(RenderTextRequest) returns (RenderTextResponse);
+  rpc GetProfile(Empty) returns (AccountProfile);
+  rpc SetNameStyle(SetNameStyleRequest) returns (Empty);
+  rpc ChangeUsername(ChangeUsernameRequest) returns (Empty);
+  rpc ChangePassword(ChangePasswordRequest) returns (Empty);
+  rpc UnlinkTelegram(PasswordRequest) returns (Empty);
+  rpc DeleteAccount(PasswordRequest) returns (Empty);
+  rpc UploadSkin(UploadSkinRequest) returns (Empty);
+  rpc ImportSkin(ImportSkinRequest) returns (Empty);
+  rpc RenderTurntable(RenderTurntableRequest) returns (stream TurntableFrame);
+}
+
+enum LauncherVariant {
+  LAUNCHER_VARIANT_UNSPECIFIED = 0;
+  LAUNCHER_VARIANT_MACOS = 1;
+  LAUNCHER_VARIANT_GPUI = 2;
+}
+
+message LaunchLauncherRequest {
+  LauncherVariant variant = 1;
+}
+
+message LaunchLauncherResponse {
+  int64 pid = 1;
+  LauncherVariant variant = 2;
+}
+
+message KillLauncherRequest {
+  bool force = 1;
+}
+
+message KillLauncherResponse {
+  bool killed = 1;
+}
+
+message GetLauncherStateRequest {}
+
+message LauncherStateResponse {
+  bool alive = 1;
+  int64 pid = 2;
+  LauncherVariant variant = 3;
+  int64 started_at_ms = 4;
+  // Аддитивно: можно ли сейчас безопасно остановить трекаемый лаунчер
+  // (нет активных операций, игра не запущена). false, когда лаунчер
+  // не трекается, тоже допустим — клиент обязан смотреть alive.
+  bool safe_to_stop = 5;
+}
+
+message SwitchLauncherRequest {
+  LauncherVariant variant = 1;
+  // Явное «force» из UI/CLI: остановить текущий лаунчер даже когда
+  // safe_to_stop == false (игра/операции активны). Без force ядро
+  // отказывает типизированной ошибкой launcher.unsafe_to_stop.
+  bool force = 2;
+}
+
+message SwitchLauncherResponse {
+  int64 pid = 1;
+  LauncherVariant variant = 2;
+  // true, если предыдущий лаунчер был остановлен ради переключения.
+  bool killed_previous = 3;
+}
+
+message RegisterLauncherRequest {
+  int64 pid = 1;
+  LauncherVariant variant = 2;
+}
+
+message RegisterLauncherResponse {
+  int64 pid = 1;
+  LauncherVariant variant = 2;
+}
+
+// Супервизор лаунчеров: ядро поднимает/убивает GUI detached (setsid),
+// состояние (pid/variant) переживает рестарт ядра в его data_dir.
+// Смена дизайна — SwitchLauncher: ядро само останавливает текущий
+// (только трекаемый, только при safe_to_stop или явном force) и
+// detached запускает другой вариант; ядро при этом не умирает.
+service LauncherService {
+  rpc LaunchLauncher(LaunchLauncherRequest) returns (LaunchLauncherResponse);
+  rpc KillLauncher(KillLauncherRequest) returns (KillLauncherResponse);
+  rpc GetLauncherState(GetLauncherStateRequest) returns (LauncherStateResponse);
+  rpc SwitchLauncher(SwitchLauncherRequest) returns (SwitchLauncherResponse);
+  // Лаунчер, поднятый не ядром (вручную), может зарегистрировать себя:
+  // ядро сверяет pid с allowlist-бинарём своего конфига (comm в ps)
+  // и только после этого начинает трекать его для switch/kill.
+  rpc RegisterLauncher(RegisterLauncherRequest) returns (RegisterLauncherResponse);
 }
 
 // Черновые границы будущих сервисов (ещё не описаны):
@@ -630,3 +959,33 @@ service AssetsService {
 // - MinecraftService - установка и запуск, Java, логи, диагностика
 // - UpdateService    - самообновление ядра и клиентов
 // - TelemetryService - статистика и crash reports
+
+// ---------- Новости ----------
+// Лента публичная (без сессии). Картинки постов клиент берёт тоже через
+// ядро: сам он в интернет не ходит.
+service NewsService {
+  rpc ListNews(Empty) returns (NewsList);
+  rpc GetNewsImage(NewsImageRequest) returns (NewsImage);
+}
+
+message NewsPost {
+  int64 id = 1;
+  string title = 2;
+  string markdown = 3;
+  string author = 4;
+  bool pinned = 5;
+  // RFC 3339.
+  string created_at = 6;
+}
+
+message NewsList {
+  repeated NewsPost posts = 1;
+}
+
+message NewsImageRequest {
+  string url = 1;
+}
+
+message NewsImage {
+  bytes data = 1;
+}

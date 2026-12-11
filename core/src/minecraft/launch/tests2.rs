@@ -6,9 +6,7 @@ use crate::java::catalog::JavaCatalogEntry;
 use crate::java::resolver::JavaResolver;
 use crate::java::JavaVendor;
 use crate::modpack::actor::{GameDirActor, SyncDeps};
-use crate::modpack::manifest::{
-    FileSide, LoaderKindDomain, ManifestFetcher, ManifestFile, ManifestSource as FetchSource,
-};
+use crate::modpack::manifest::ManifestFetcher;
 use crate::modpack::sha_index::ShaIndexStore;
 use crate::modpack::ModpackCore;
 use crate::ports::clock::ManualClock;
@@ -18,7 +16,6 @@ use crate::ports::fake::{
 };
 use crate::ports::idgen::DeterministicIdGen;
 use crate::ports::secret::SecretStore as _;
-use sha1::{Digest as _, Sha1};
 use std::net::IpAddr;
 use std::path::PathBuf;
 
@@ -83,26 +80,18 @@ pub(super) async fn launch_harness(
         hdr.clone(),
         vec![br#"{"objects":{}}"#.to_vec()],
     );
-    // Fabric loader jars + sha1 sidecars.
-    for (url, content) in [
-        (
-            "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar",
-            b"fabric-loader-jar".as_slice(),
-        ),
-        (
-            "https://maven.fabricmc.net/net/fabricmc/intermediary/1.21.1/intermediary-1.21.1.jar",
-            b"intermediary-jar".as_slice(),
-        ),
-    ] {
-        fake.add_route(
-            "GET",
-            &format!("{url}.sha1"),
-            200,
-            vec![],
-            vec![sha1_hex(content).into_bytes()],
-        );
-        fake.add_route("GET", url, 200, vec![], vec![content.to_vec()]);
-    }
+    // Профиль Fabric и jar лоадера с sha1 sidecar.
+    fake.add_route(
+        "GET",
+        "https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.9/profile/json",
+        200,
+        vec![],
+        vec![br#"{"mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","libraries":[{"name":"net.fabricmc:fabric-loader:0.16.9","url":"https://maven.fabricmc.net/"}]}"#.to_vec()],
+    );
+    let jar_url = "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar";
+    let jar = b"fabric-loader-jar".as_slice();
+    fake.add_route("GET", &format!("{jar_url}.sha1"), 200, vec![], vec![sha1_hex(jar).into_bytes()]);
+    fake.add_route("GET", jar_url, 200, vec![], vec![jar.to_vec()]);
 
     let fs = Arc::new(FakeFileSystem::new());
     let paths = DataPaths::new(PathBuf::from("data"));
@@ -124,6 +113,7 @@ pub(super) async fn launch_harness(
         "piston-data.mojang.com",
         "maven.fabricmc.net",
         "maven.neoforged.net",
+        "meta.fabricmc.net",
         "api.adoptium.net",
     ] {
         resolver.add(host, vec!["93.184.216.34".parse::<IpAddr>().unwrap()]);
@@ -139,6 +129,7 @@ pub(super) async fn launch_harness(
                 "piston-data.mojang.com".to_string(),
                 "maven.fabricmc.net".to_string(),
                 "maven.neoforged.net".to_string(),
+                "meta.fabricmc.net".to_string(),
                 "api.adoptium.net".to_string(),
             ],
             allow_private_dev: true,
@@ -242,6 +233,8 @@ pub(super) async fn launch_harness(
         fs: fs.clone(),
         paths: paths.clone(),
         logs: Some(hub.clone()),
+        agent: None,
+        external: None,
         diagnostics: None,
     });
 

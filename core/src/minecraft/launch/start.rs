@@ -12,6 +12,7 @@ impl LaunchActor {
         libraries_cp: Vec<PathBuf>,
         loader_out: crate::loaders::LoaderInstallOutput,
         natives_dir: PathBuf,
+        (extra_jvm, asset_index): (Vec<String>, String),
         instance_dir: &Path,
         started_at_ms: i64,
         weighted: &mut WeightedProgress,
@@ -80,16 +81,21 @@ impl LaunchActor {
             "--assetsDir".to_string(),
             instance_dir.join("assets").to_string_lossy().into_owned(),
             "--assetIndex".to_string(),
-            manifest.mc_version.clone(),
+            asset_index,
+            "--versionType".to_string(),
+            "release".to_string(),
         ];
         let jvm_args = match build_jvm_args(&BuildArgsInput {
             major: java.major,
             collector,
             preset,
+            memory_mb: settings.memory_mb,
+            proxy_type: &settings.proxy_type,
             custom_args: &settings.jvm_custom_args,
             policy: &merged_policy,
             classpath,
             natives_path: natives_dir,
+            extra_jvm: &extra_jvm,
             authlib_injector: None,
             main_class: loader_out.main_class.clone(),
             game_args: &game_args,
@@ -104,7 +110,12 @@ impl LaunchActor {
         argv.extend(jvm_args);
         let pid = match deps
             .runner
-            .spawn(SpawnSpec { argv, env: Vec::new(), cwd: instance_dir.to_path_buf() })
+            .spawn(SpawnSpec {
+                output: Some(instance_dir.join(super::game_log::PROCESS_OUTPUT)),
+                argv,
+                env: Vec::new(),
+                cwd: instance_dir.to_path_buf(),
+            })
             .await
         {
             Ok(pid) => pid,

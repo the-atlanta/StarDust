@@ -1,13 +1,9 @@
 use super::*;
-use crate::backend::{AllowlistPolicy, BackendClient};
-use crate::downloader::DownloadPool;
 use crate::logs::{LogFilter, LogLevelDomain, LogRecordInput, LogSourceDomain};
-use crate::modpack::manifest::{ExternalModPolicy, FileSide, LoaderKindDomain, ManifestFile};
+use crate::modpack::manifest::ExternalModPolicy;
 use crate::modpack::planner::{plan, IndexView, ModChoices};
 use crate::modpack::sha_index::{load_managed, ShaIndexEntry};
-use crate::ports::clock::ManualClock;
-use crate::ports::fake::{FakeDnsResolver, FakeFileSystem, FakeHttpClient, InMemoryLocalStore};
-use crate::ports::idgen::DeterministicIdGen;
+use crate::ports::fake::{FakeFileSystem, FakeHttpClient};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use super::tests::*;

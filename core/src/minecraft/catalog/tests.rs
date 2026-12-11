@@ -90,6 +90,7 @@ async fn sha1_mismatch_library_fails_without_continuing() {
             natives: None,
         }],
         assets_index_url: String::new(),
+        ..Default::default()
     };
     let err = catalog
         .ensure_libraries(&v, Path::new("instance"))
@@ -125,6 +126,7 @@ async fn natives_zip_traversal_rejected_before_extract() {
             natives: Some(natives),
         }],
         assets_index_url: String::new(),
+        ..Default::default()
     };
     let err = catalog
         .extract_natives(&v, Path::new("instance"), Path::new("instance/natives"))
@@ -162,6 +164,7 @@ async fn ensure_libraries_second_time_downloads_nothing() {
             natives: None,
         }],
         assets_index_url: String::new(),
+        ..Default::default()
     };
     let cp1 = catalog.ensure_libraries(&v, Path::new("instance")).await.unwrap();
     assert_eq!(cp1.len(), 1);
@@ -196,4 +199,20 @@ async fn version_json_fetches_manifest_then_caches() {
     let v2 = catalog.version_json("1.21.1", Path::new("instance")).await.unwrap();
     assert_eq!(v2, v);
     assert_eq!(fake.requests().len(), count, "второй вызов — из кэша");
+}
+
+#[test]
+fn classifier_in_name_gets_own_path() {
+    let lib = |name: &str| LibraryEntry {
+        name: name.to_string(),
+        sha1: String::new(),
+        size: 0,
+        url: String::new(),
+        natives: None,
+    };
+    let main = super::paths::library_rel_path(&lib("org.lwjgl:lwjgl-glfw:3.4.1"), None);
+    let native =
+        super::paths::library_rel_path(&lib("org.lwjgl:lwjgl-glfw:3.4.1:natives-macos"), None);
+    assert_eq!(main, "org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1.jar");
+    assert_eq!(native, "org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1-natives-macos.jar");
 }

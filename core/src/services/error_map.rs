@@ -92,6 +92,7 @@ pub fn snapshot_to_proto(snapshot: &OperationSnapshotDomain) -> OperationSnapsho
         total_bytes: snapshot.total_bytes,
         eta_secs: snapshot.eta_secs,
         hint: snapshot.hint.clone(),
+        challenge_id: snapshot.challenge_id.clone(),
     }
 }
 

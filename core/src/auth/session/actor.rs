@@ -60,6 +60,7 @@ impl SessionActor {
                 cancels: Mutex::new(HashMap::new()),
                 challenges: Mutex::new(HashMap::new()),
                 device_cache: Mutex::new(None),
+                codes: Mutex::new(HashMap::new()),
                 diagnostics: Mutex::new(None),
             }),
         }

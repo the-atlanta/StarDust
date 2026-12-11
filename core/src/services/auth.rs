@@ -16,6 +16,7 @@ use crate::proto::{
     FinishPasskeyRegistrationRequest, OperationSnapshot, OperationStarted, PasswordlessRequest,
     Profile as ProfileProto, SessionState, StartPasskeyLoginRequest, StartPasskeyLoginResponse,
     StartPasskeyRegistrationRequest, StartPasskeyRegistrationResponse, SubscribeOperationRequest,
+    AccountInfo, SubmitCodeRequest, TelegramLink,
 };
 use crate::services::error_map::{domain_to_status, snapshot_to_proto};
 
@@ -171,6 +172,38 @@ impl AuthService for AuthServiceImpl {
             authenticated: profile.is_some(),
             profile: profile.as_ref().map(profile_to_proto),
         }))
+    }
+
+    async fn submit_code(
+        &self,
+        request: Request<SubmitCodeRequest>,
+    ) -> Result<Response<Empty>, Status> {
+        let req = request.into_inner();
+        self.auth
+            .submit_code(&req.operation_id, &req.code)
+            .await
+            .map_err(domain_to_status)?;
+        Ok(Response::new(Empty {}))
+    }
+
+    async fn start_telegram_link(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<TelegramLink>, Status> {
+        let link = self.auth.telegram_link_start().await.map_err(domain_to_status)?;
+        Ok(Response::new(TelegramLink {
+            code: link.code,
+            bot_username: link.bot_username.unwrap_or_default(),
+            deep_link: link.deep_link.unwrap_or_default(),
+        }))
+    }
+
+    async fn get_account_info(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<AccountInfo>, Status> {
+        let telegram_linked = self.auth.telegram_linked().await.map_err(domain_to_status)?;
+        Ok(Response::new(AccountInfo { telegram_linked }))
     }
 
     type SubscribeOperationStream =

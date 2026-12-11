@@ -1,14 +1,4 @@
 use super::*;
-use crate::backend::{AllowlistPolicy, BackendClient};
-use crate::downloader::DownloadPool;
-use crate::ports::clock::ManualClock;
-use crate::ports::fake::{FakeDnsResolver, FakeFileSystem, FakeHttpClient, FakeProcessRunner, InMemoryLocalStore};
-use crate::ports::idgen::DeterministicIdGen;
-use crate::settings::SettingsActor;
-use ed25519_dalek::{Signer, SigningKey};
-use sha2::{Digest as _, Sha256};
-use std::io::Write as _;
-use std::net::IpAddr;
 use std::path::PathBuf;
 use super::tests::*;
 
@@ -116,6 +106,7 @@ async fn kill_mid_install_keeps_previous_and_sweeps_staging() {
         .runner
         .clone()
         .capture(SpawnSpec {
+            output: None,
             argv: vec![
                 h.binary_path.to_string_lossy().into_owned(),
                 "--version".to_string(),

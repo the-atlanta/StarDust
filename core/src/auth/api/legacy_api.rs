@@ -119,6 +119,42 @@ impl LegacyServerApi {
 
 #[async_trait]
 impl ServerApi for LegacyServerApi {
+    async fn submit_code(&self, challenge_id: &str, code: &str) -> Result<TokenBundle> {
+        let value = self
+            .post_value(
+                "/api/login/2fa",
+                serde_json::json!({"challenge": challenge_id, "code": code}),
+            )
+            .await?;
+        self.parse_auth_response(&value)
+    }
+
+    async fn telegram_link_start(&self, access_token: &str) -> Result<TelegramLinkDto> {
+        let url = join_url(&self.base_url, "/api/account/telegram/start");
+        let value: serde_json::Value = self
+            .backend
+            .execute_json(bearer_request("POST", url, access_token), MAX_JSON_BYTES)
+            .await?;
+        let text = |key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_string);
+        Ok(TelegramLinkDto {
+            code: text("code").ok_or_else(bad_response)?,
+            bot_username: text("botUsername"),
+            deep_link: text("deepLink"),
+        })
+    }
+
+    async fn telegram_linked(&self, access_token: &str) -> Result<bool> {
+        let url = join_url(&self.base_url, "/api/account");
+        let value: serde_json::Value = self
+            .backend
+            .execute_json(bearer_request("GET", url, access_token), MAX_JSON_BYTES)
+            .await?;
+        value
+            .get("telegramLinked")
+            .and_then(|v| v.as_bool())
+            .ok_or_else(bad_response)
+    }
+
     async fn login(&self, username: &str, password: &str, _device_id: &str) -> Result<ChallengeDto> {
         let value = self
             .post_value(

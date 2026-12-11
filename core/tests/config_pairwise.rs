@@ -43,10 +43,13 @@ fn pairwise_jvm_args_matrix_invariants() {
                         major,
                         collector: *collector,
                         preset: *preset,
+                        memory_mb: 0,
+                        proxy_type: "none",
                         custom_args: &custom,
                         policy: &policy,
                         classpath: vec![PathBuf::from("libs/a.jar")],
                         natives_path: PathBuf::from("natives"),
+                        extra_jvm: &[],
                         authlib_injector: None,
                         main_class: main_class.to_string(),
                         game_args: &game,
@@ -70,9 +73,9 @@ fn pairwise_jvm_args_matrix_invariants() {
                             "запрещённый токен {forbidden} в {args:?}"
                         );
                     }
-                    // main class загрузчика присутствует, custom — последние.
-                    assert!(args.iter().any(|a| a == main_class));
-                    assert_eq!(args.last().unwrap(), "-Xss1m");
+                    // custom — аргументы JVM: стоят до main class.
+                    let pos = |needle: &str| args.iter().position(|a| a == needle).unwrap();
+                    assert!(pos("-Xss1m") < pos(main_class));
                     checked += 1;
                 }
             }
@@ -141,10 +144,13 @@ fn pairwise_source_major_proxy_online_axes() {
                         major,
                         collector,
                         preset,
+                        memory_mb: 0,
+                        proxy_type: "none",
                         custom_args: &custom,
                         policy: &policy,
                         classpath: vec![PathBuf::from("libs/a.jar")],
                         natives_path: PathBuf::from("natives"),
+                        extra_jvm: &[],
                         authlib_injector: None,
                         main_class: FABRIC_MAIN_CLASS.to_string(),
                         game_args: &game,

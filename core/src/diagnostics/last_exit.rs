@@ -107,7 +107,7 @@ mod tests {
     use crate::logs::{LogLevelDomain, LogRecordInput, LogSourceDomain};
     use crate::ports::clock::ManualClock;
     use crate::ports::fake::FakeFileSystem;
-    use crate::ports::{Clock as _, FileSystem as _};
+    use crate::ports::Clock as _;
     use std::sync::Arc;
 
     #[test]

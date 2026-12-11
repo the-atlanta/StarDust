@@ -5,7 +5,7 @@ use crate::ports::clock::ManualClock;
 use crate::ports::fake::{FakeDnsResolver, FakeFileSystem, FakeHttpClient};
 use crate::ports::idgen::DeterministicIdGen;
 use sha1::{Digest as _, Sha1};
-use sha2::{Digest as _, Sha512};
+use sha2::Sha512;
 use std::net::IpAddr;
 
 fn sha1_hex(bytes: &[u8]) -> String {

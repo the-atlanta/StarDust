@@ -7,12 +7,13 @@ pub mod bundle;
 pub mod last_exit;
 pub mod queue;
 pub mod server_status;
+pub mod ttl;
 pub mod telemetry;
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::BTreeMap;
 use std::io::Cursor;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::backend::{classify_http_status, BackendClient};
@@ -66,12 +67,20 @@ pub struct CrashCollector {
 
 mod collect_a;
 mod collect_b;
+pub mod history;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrashAnalysisRecord {
     pub crash_id: String,
     pub status: String,
     pub text: String,
+    /// Epoch ms записи; 0 — неизвестно.
+    pub recorded_at_ms: i64,
+    /// low|medium|high|critical от AI-сервера; пусто — разбора нет.
+    pub severity: String,
+    pub summary: String,
+    /// "server" | "local".
+    pub source: String,
 }
 
 pub async fn drain_all(

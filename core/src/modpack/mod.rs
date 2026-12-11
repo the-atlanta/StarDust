@@ -2,6 +2,7 @@
 //! актор выборов (choices/профиль). Синк-исполнитель — Task 3b.
 
 pub mod actor;
+pub mod jar_meta;
 pub mod executor;
 pub mod manifest;
 pub mod planner;

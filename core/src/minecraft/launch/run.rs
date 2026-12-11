@@ -29,14 +29,6 @@ impl LaunchActor {
             .map(|(_, reason)| reason)
             .collect();
         self.warn_conflicts(&conflict_warnings);
-        let instance_dir = self.deps.paths.instance_dir(&req.instance_key);
-        if self.fs_exists(&instance_dir.join("external-blocked.json")).await {
-            return Err(DomainError::new(
-                ErrorKind::Conflict,
-                "launch.external_blocked",
-                false,
-            ));
-        }
         // Неподдерживаемый загрузчик отклоняем до загрузок.
         let _installer = loader_installer(&manifest.loader)?;
         if let Some(profile) = self.deps.session.get_session().await? {

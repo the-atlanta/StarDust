@@ -1,0 +1,43 @@
+# Сборки и артефакты
+target/
+dist/
+build/
+out/
+
+# Зависимости
+node_modules/
+.venv/
+venv/
+__pycache__/
+
+# Zig / Elixir / Kotlin
+zig-cache/
+.zig-cache/
+zig-out/
+_build/
+deps/
+.gradle/
+.gradle-cache/
+
+# Сгенерированный код из proto (генерируется на месте)
+# core/src/generated/
+
+# Окружение и секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Логи и локальные данные
+*.log
+stardust-data/
+
+# ОС / редакторы
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Исходники Swift-фичи Build (не артефакты сборки)
+!clients/macos-swiftui/Sources/**/Build/

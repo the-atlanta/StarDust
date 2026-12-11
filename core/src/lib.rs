@@ -4,14 +4,17 @@
 
 pub mod assets;
 pub mod auth;
+pub mod account;
 pub mod backend;
 pub mod config;
+mod core_deps;
 pub mod demo;
 pub mod diagnostics;
 pub mod downloader;
 pub mod error;
 pub mod gc;
 pub mod java;
+pub mod launcher_supervisor;
 pub mod loaders;
 pub mod logs;
 pub mod map;
@@ -23,6 +26,8 @@ pub mod paths;
 pub mod ports;
 pub mod services;
 pub mod settings;
+pub mod render;
+pub mod stats;
 pub mod update;
 
 /// Сгенерированные из `proto/` типы и трейты.
@@ -31,19 +36,12 @@ pub mod proto {
 }
 
 pub use config::Config;
+pub use core_deps::CoreDeps;
 pub use settings::{Settings, SettingsActor, SettingsPatchDomain};
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use auth::session::SessionActor;
-use diagnostics::CrashCollector;
-use java::resolver::JavaResolver;
-use logs::LogHub;
-use minecraft::launch::LaunchActor;
-use operations::OperationRegistry;
-use ports::secret::SecretStore;
-use modpack::ModpackCore;
 use proto::auth_service_server::AuthServiceServer;
 use proto::core_service_server::CoreServiceServer;
 use proto::diagnostics_service_server::DiagnosticsServiceServer;
@@ -56,9 +54,9 @@ use proto::modpack_service_server::ModpackServiceServer;
 use proto::settings_service_server::SettingsServiceServer;
 use proto::update_service_server::UpdateServiceServer;
 use services::{
-    AssetsServiceImpl, AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LogServiceImpl,
-    MapServiceImpl,
-    MinecraftServiceImpl, ModpackServiceImpl, SettingsServiceImpl, UpdateServiceImpl,
+    AssetsServiceImpl, AuthServiceImpl, CoreServiceImpl, DiagnosticsServiceImpl, LauncherServiceImpl,
+    LogServiceImpl, MapServiceImpl, MinecraftServiceImpl, ModpackServiceImpl, SettingsServiceImpl,
+    UpdateServiceImpl,
 };
 
 /// Версия ядра из Cargo.
@@ -66,29 +64,6 @@ pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Версия контракта `stardust.core.v1`.
 pub const PROTOCOL_VERSION: &str = "1";
-
-/// Зависимости демона: актор настроек, реестр операций, секрет-стор.
-/// Следующие слайсы добавляют поля аддитивно.
-pub struct CoreDeps {
-    pub settings: SettingsActor,
-    pub registry: Arc<OperationRegistry>,
-    pub secret_store: Arc<dyn SecretStore>,
-    pub logs: Arc<LogHub>,
-    pub auth: SessionActor,
-    pub modpack: Arc<ModpackCore>,
-    pub launch: LaunchActor,
-    pub java: Arc<JavaResolver>,
-    pub diagnostics: Arc<CrashCollector>,
-    pub update: crate::update::actor::UpdateActor,
-    pub paths: crate::paths::DataPaths,
-    pub map: Arc<crate::map::MapProxy>,
-    pub backend: Arc<backend::BackendClient>,
-    pub server_url: String,
-    pub server_api_legacy: bool,
-    /// Demo-режим (`STARDUST_DEMO_MODE=1` в wire): Auth/Modpack/Minecraft/
-    /// Logs/Diagnostics/Map отдают фикстуры, сеть не дёргается.
-    pub demo_mode: bool,
-}
 
 /// Поднимает gRPC-сервер ядра на готовом листенере и работает до `shutdown`.
 ///
@@ -103,6 +78,8 @@ pub async fn serve_with_listener(
     // Диагноз смерти ядра: panic-hook пишет last-exit.json в data_dir.
     crate::logs::set_global_hub(deps.logs.clone());
     crate::diagnostics::last_exit::install_panic_hook(deps.paths.root.clone(), deps.logs.clone());
+    // Супервизор лаунчеров: пути вариантов — из env-конфига ядра, не от клиента.
+    let launcher_service = LauncherServiceImpl::from_deps(deps.registry.clone(), deps.launch.clone(), &deps.paths.root);
     // Автономность от родителя: SIGHUP игнорируем (закрытие терминала/
     // смерть лаунчера ядро не убивают; смерть фиксируем только по
     // SIGTERM/SIGINT и panic — диагностика в wire2/main shutdown).
@@ -168,14 +145,19 @@ pub async fn serve_with_listener(
                 deps.paths.clone(),
             )))
             .add_service(MapServiceServer::new(demo::map::DemoMapService))
+            .add_service(services::launcher::launcher_server(launcher_service))
             .add_service(AchievementsServiceServer::new(demo::achievements::DemoAchievementsService))
             .add_service(AssetsServiceServer::new(demo::assets::DemoAssetsService))
+            .add_service(proto::account_service_server::AccountServiceServer::new(
+                demo::account::DemoAccountService,
+            ))
             .serve_with_incoming_shutdown(
                 tonic::transport::server::TcpIncoming::from(listener),
                 shutdown,
             )
             .await?;
     } else {
+        let site_stats = Arc::new(crate::stats::SiteStats::from_env(deps.backend.clone()));
         let assets = Arc::new(crate::assets::LiveAssets::new(
             deps.backend.clone(),
             deps.paths.clone(),
@@ -224,8 +206,31 @@ pub async fn serve_with_listener(
                 deps.server_api_legacy,
             )))
             .add_service(MapServiceServer::new(MapServiceImpl::new(deps.map.clone())))
+            .add_service(services::launcher::launcher_server(launcher_service))
             .add_service(AchievementsServiceServer::new(services::AchievementsServiceImpl))
-            .add_service(AssetsServiceServer::new(AssetsServiceImpl::new(assets)))
+            .add_service(proto::news_service_server::NewsServiceServer::new(
+                services::news::NewsServiceImpl::new(deps.backend.clone(), deps.server_url.clone()),
+            ))
+            .add_service(proto::account_service_server::AccountServiceServer::new(
+                services::account::AccountServiceImpl::new(
+                    crate::account::AccountApi::new(
+                        deps.backend.clone(),
+                        deps.auth.clone(),
+                        deps.auth_url.clone(),
+                    ),
+                    assets.clone(),
+                    crate::render::font::GameFont::new(deps.paths.root.clone()),
+                    deps.auth_url.clone(),
+                ),
+            ))
+            .add_service(AssetsServiceServer::new(AssetsServiceImpl::new(
+                assets,
+                deps.auth.clone(),
+                deps.auth_url.clone(),
+            )))
+            .add_service(proto::server_stats_service_server::ServerStatsServiceServer::new(
+                services::ServerStatsServiceImpl::new(site_stats),
+            ))
             .serve_with_incoming_shutdown(
                 tonic::transport::server::TcpIncoming::from(listener),
                 shutdown,

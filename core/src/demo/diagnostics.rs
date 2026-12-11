@@ -52,7 +52,18 @@ impl DiagnosticsService for DemoDiagnosticsService {
         &self,
         _request: Request<Empty>,
     ) -> Result<Response<CrashHistoryResponse>, Status> {
-        Ok(Response::new(CrashHistoryResponse { entries: Vec::new() }))
+        Ok(Response::new(CrashHistoryResponse {
+            unavailable_reason: String::new(),
+            entries: vec![crate::proto::CrashAnalysisInfo {
+                crash_id: "demo-crash-1".to_string(),
+                status: "done".to_string(),
+                text: "Не хватило памяти JVM\nПричина: OutOfMemoryError при загрузке чанков\nПоднимите память в настройках".to_string(),
+                recorded_at_ms: 1_765_193_200_000,
+                severity: "high".to_string(),
+                summary: "Игра упала при загрузке мира".to_string(),
+                source: "server".to_string(),
+            }],
+        }))
     }
 
     async fn get_support_bundle_info(

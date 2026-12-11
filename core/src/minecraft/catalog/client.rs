@@ -1,5 +1,6 @@
 use super::*;
-use super::paths::{library_rel_path, native_classifier, os_token, sha1_hex};
+use super::paths::{library_rel_path, native_classifier, sha1_hex};
+use futures_util::stream::{self, StreamExt as _, TryStreamExt as _};
 
 #[derive(Debug, serde::Deserialize)]
 struct VersionManifest {
@@ -32,6 +33,7 @@ pub struct MinecraftCatalog {
 
 const MAX_VERSION_JSON_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_ASSETS: usize = 10_000;
+const PARALLEL_ASSETS: usize = 16;
 
 impl MinecraftCatalog {
     pub fn new(
@@ -153,6 +155,23 @@ impl MinecraftCatalog {
         Ok(classpath)
     }
 
+    /// `versions/<id>/<id>.jar` — сама игра; без него классpath неполон.
+    pub async fn ensure_client(&self, v: &VersionJson, dest_dir: &Path) -> Result<Option<PathBuf>> {
+        let Some(client) = &v.client else {
+            return Ok(None);
+        };
+        let dest = dest_dir.join("versions").join(&v.id).join(format!("{}.jar", v.id));
+        let present = matches!(
+            self.fs.metadata(&dest).await,
+            Ok(Some(meta)) if meta.size == client.size
+        );
+        if !present {
+            self.download_hashed(client.url.clone(), dest.clone(), &client.sha1, client.size)
+                .await?;
+        }
+        Ok(Some(dest))
+    }
+
     pub async fn ensure_assets(&self, v: &VersionJson, dest_dir: &Path) -> Result<()> {
         if v.assets_index_url.is_empty() {
             return Ok(());
@@ -168,6 +187,17 @@ impl MinecraftCatalog {
                 false,
             ));
         }
+        if !v.asset_index_id.is_empty() {
+            // Игра читает индекс с диска по `--assetIndex <id>`.
+            let path = dest_dir
+                .join("assets/indexes")
+                .join(format!("{}.json", v.asset_index_id));
+            if let Some(parent) = path.parent() {
+                let _ = self.fs.create_private_dir(parent).await;
+            }
+            self.fs.write_atomic(&path, &bytes, 0o600).await?;
+        }
+        let mut missing = BTreeMap::new();
         for object in index.objects.values() {
             if object.hash.len() < 2 {
                 return Err(DomainError::new(
@@ -185,14 +215,19 @@ impl MinecraftCatalog {
                     continue;
                 }
             }
-            let url = format!(
-                "https://resources.download.minecraft.net/{}/{}",
-                &object.hash[..2],
-                object.hash
-            );
-            self.download_hashed(url, dest, &object.hash, object.size).await?;
+            // По hash: два имени с одним объектом не должны писать в один файл.
+            missing.insert(object.hash.clone(), (dest, object.size));
         }
-        Ok(())
+        // Объектов тысячи: по одному это десятки минут на первом запуске.
+        stream::iter(missing)
+            .map(|(hash, (dest, size))| async move {
+                let url =
+                    format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
+                self.download_hashed(url, dest, &hash, size).await
+            })
+            .buffer_unordered(PARALLEL_ASSETS)
+            .try_collect::<()>()
+            .await
     }
 
     pub async fn extract_natives(

@@ -74,6 +74,7 @@ impl AssetsService for DemoAssetsService {
             full
         };
         Ok(Response::new(GetPlayerSkinResponse {
+            markup_json: None,
             skin_png,
             model: SkinModel::Classic as i32,
             cape_png: None,

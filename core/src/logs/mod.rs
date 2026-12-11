@@ -6,6 +6,8 @@
 //! fallback: записи остаются в памяти, а в ring пишется диагностическая
 //! запись «log fallback: …» (никогда не молчаливый stdout-only режим).
 
+#[cfg(test)]
+use self::hub::rotated_path;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,8 +151,6 @@ impl CompiledFilter {
 mod hub;
 mod text;
 
-use self::hub::rotated_path;
-use self::text::{find_ascii_ci, is_value_terminator};
 pub mod trace_layer;
 
 pub use hub::LogHub;

@@ -89,6 +89,15 @@ pub struct GameDirActor {
     sync_deps: Option<SyncDeps>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackFileOnDisk {
+    /// "shaderpacks" | "resourcepacks".
+    pub kind: String,
+    /// Полный путь в инстансе ("shaderpacks/x.zip").
+    pub path: String,
+    pub size_bytes: u64,
+}
+
 /// Фильтр файлов по выбранному профилю: общие файлы (`profiles` пуст) видны
 /// всегда, профильные — только в своём профиле.
 pub fn filter_manifest_for_profile(manifest: &Manifest, selected: Option<&str>) -> Manifest {

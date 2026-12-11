@@ -42,7 +42,8 @@ impl GameDirActor {
                 let rel = format!("mods/{name}");
                 let full = base.join(&rel);
                 match self.fs.metadata(&full).await {
-                    Ok(Some(meta)) if !meta.is_dir => {}
+                    // Только jar — моды; `.DS_Store` и `.dis` игра не грузит.
+                    Ok(Some(meta)) if !meta.is_dir && name.ends_with(".jar") => {}
                     _ => continue,
                 }
                 if manifest.files.iter().any(|f| f.path == rel)
@@ -70,11 +71,16 @@ impl GameDirActor {
         let (index, present, externals) = self.scan_instance(deps, key, &filtered).await?;
         let mut actions = plan(&filtered, &choices, &index, &present, true)?;
         actions.extend(crate::modpack::planner::resolve_conflicts(&filtered, &choices));
+        // Маркер пересчитывается каждым синком: удалённый мод не должен
+        // блокировать запуск вечно.
+        let marker = self.paths.instance_dir(key).join("external-blocked.json");
+        if self.fs.exists(&marker).await {
+            self.fs.remove(&marker).await?;
+        }
         for external in externals {
-            actions.push(PlanAction::AuditExternal {
-                path: external,
-                policy: manifest.external_mod_policy,
-            });
+            // Удаление и отчёт — только при запуске (launch::external).
+            let policy = ExternalModPolicy::AuditOnly;
+            actions.push(PlanAction::AuditExternal { path: external, policy });
         }
         Ok((filtered, actions, choices, present))
     }

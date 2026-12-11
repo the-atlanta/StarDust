@@ -68,7 +68,10 @@ impl AuthService for DemoAuthService {
         request: Request<PasswordlessRequest>,
     ) -> Result<Response<OperationStarted>, Status> {
         self.remember(&request.into_inner().username);
-        Ok(self.started("auth"))
+        let operation_id = start_demo_operation(&self.registry, "auth", "auth.awaiting_telegram");
+        self.registry
+            .set_challenge_id(&operation_id, "demo-reset-challenge".to_string());
+        Ok(Response::new(OperationStarted { operation_id }))
     }
 
     async fn confirm_password_reset(
@@ -174,6 +177,32 @@ impl AuthService for DemoAuthService {
         let req = request.into_inner();
         self.registry.finish(&req.operation_id, "cancelled", None);
         Ok(Response::new(Empty {}))
+    }
+
+    // Demo: код принимать не у кого, привязки нет.
+    async fn submit_code(
+        &self,
+        _request: Request<crate::proto::SubmitCodeRequest>,
+    ) -> Result<Response<Empty>, Status> {
+        Ok(Response::new(Empty {}))
+    }
+
+    async fn start_telegram_link(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<crate::proto::TelegramLink>, Status> {
+        Ok(Response::new(crate::proto::TelegramLink {
+            code: "DEMO0000".to_string(),
+            bot_username: "stardust_demo_bot".to_string(),
+            deep_link: String::new(),
+        }))
+    }
+
+    async fn get_account_info(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<crate::proto::AccountInfo>, Status> {
+        Ok(Response::new(crate::proto::AccountInfo { telegram_linked: false }))
     }
 
     type SubscribeOperationStream = OperationStream;

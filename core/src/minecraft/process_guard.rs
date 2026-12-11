@@ -200,6 +200,7 @@ mod tests {
     async fn spawned(runner: &FakeProcessRunner) -> (u32, ProcessInfo) {
         let pid = runner
             .spawn(SpawnSpec {
+            output: None,
                 argv: vec!["/fake/java/bin/java".to_string(), "-jar".to_string(), "game.jar".to_string()],
                 env: Vec::new(),
                 cwd: PathBuf::from("/"),

@@ -13,9 +13,10 @@ use crate::modpack::ModpackCore;
 use crate::operations::OperationRegistry;
 use crate::paths::InstanceKey;
 use crate::proto::minecraft_service_server::MinecraftService;
+use crate::java::resolver::JavaSource;
 use crate::proto::{
-    CancelLaunchRequest, Empty, GameState, JavaState, LaunchRequest, OperationSnapshot,
-    OperationStarted, PrepareLaunchResponse, SubscribeOperationRequest,
+    CancelLaunchRequest, Empty, GameState, JavaState, LaunchRequest, ListJavaRuntimesResponse,
+    OperationSnapshot, OperationStarted, PrepareLaunchResponse, SubscribeOperationRequest,
 };
 use crate::services::error_map::{domain_to_status, snapshot_to_proto};
 
@@ -62,6 +63,14 @@ fn game_snapshot_to_proto(snap: &LaunchSnapshot) -> GameState {
     }
 }
 
+fn java_source_str(source: &JavaSource) -> &'static str {
+    match source {
+        JavaSource::Managed => "managed",
+        JavaSource::System => "system",
+        JavaSource::Custom { .. } => "custom",
+    }
+}
+
 fn java_to_proto(runtime: &JavaRuntime) -> JavaState {
     JavaState {
         ready: true,
@@ -69,6 +78,8 @@ fn java_to_proto(runtime: &JavaRuntime) -> JavaState {
         major: runtime.major,
         path: runtime.java_bin.display().to_string(),
         cve_warning: runtime.cve_warning.clone(),
+        version_string: runtime.version_string.clone(),
+        source: java_source_str(&runtime.source).to_string(),
     }
 }
 
@@ -133,7 +144,7 @@ impl MinecraftService for MinecraftServiceImpl {
         &self,
         _request: Request<Empty>,
     ) -> Result<Response<Self::SubscribeGameStateStream>, Status> {
-        let mut rx = self.launch.subscribe_state().await;
+        let rx = self.launch.subscribe_state().await;
         let stream = futures_util::stream::unfold(rx, |mut receiver| async move {
             receiver.recv().await.map(|snap| {
                 (Ok(game_snapshot_to_proto(&snap)), receiver)
@@ -155,8 +166,20 @@ impl MinecraftService for MinecraftServiceImpl {
                 major: 0,
                 path: String::new(),
                 cve_warning: None,
+                version_string: String::new(),
+                source: String::new(),
             })),
         }
+    }
+
+    async fn list_java_runtimes(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<ListJavaRuntimesResponse>, Status> {
+        let runtimes = self.java.list_runtimes().await.map_err(domain_to_status)?;
+        Ok(Response::new(ListJavaRuntimesResponse {
+            runtimes: runtimes.iter().map(java_to_proto).collect(),
+        }))
     }
 
     async fn ensure_java(

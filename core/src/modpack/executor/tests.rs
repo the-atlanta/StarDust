@@ -1,10 +1,9 @@
 use super::*;
 use crate::backend::{AllowlistPolicy, BackendClient};
 use crate::downloader::DownloadPool;
-use crate::logs::{LogFilter, LogLevelDomain, LogRecordInput, LogSourceDomain};
 use crate::modpack::manifest::{ExternalModPolicy, FileSide, LoaderKindDomain, ManifestFile};
-use crate::modpack::planner::{plan, IndexView, ModChoices};
-use crate::modpack::sha_index::{load_managed, ShaIndexEntry};
+use crate::modpack::planner::{plan, IndexView};
+use crate::modpack::sha_index::load_managed;
 use crate::ports::clock::ManualClock;
 use crate::ports::fake::{FakeDnsResolver, FakeFileSystem, FakeHttpClient, InMemoryLocalStore};
 use crate::ports::idgen::DeterministicIdGen;
@@ -42,6 +41,7 @@ pub(super) fn manifest_with(files: Vec<ManifestFile>) -> Manifest {
         profiles: Vec::new(),
         cdn_hosts: vec!["cdn.example".to_string()],
         external_mod_policy: ExternalModPolicy::AuditOnly,
+        block_rules: Vec::new(),
         jvm_policy: None,
     }
 }
