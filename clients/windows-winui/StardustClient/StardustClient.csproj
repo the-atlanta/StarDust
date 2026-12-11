@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Stardust.Client</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.28.3" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.66.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.66.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!--
+    Контракт общий: proto линкуется из корневого каталога репозитория.
+    Grpc.Tools генерирует сообщения и клиентские стабы (GrpcServices="Client");
+    серверные стабы в клиент не попадают.
+  -->
+  <ItemGroup>
+    <Protobuf Include="..\..\..\proto\stardust\core\v1\core.proto"
+              ProtoRoot="..\..\..\proto"
+              GrpcServices="Client"
+              Link="Protos\core.proto" />
+  </ItemGroup>
+
+</Project>

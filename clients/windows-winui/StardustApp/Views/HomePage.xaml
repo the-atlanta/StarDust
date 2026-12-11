@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Stardust.App.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <Style x:Key="InfoLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="InfoValueStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer>
+        <StackPanel MaxWidth="720" Padding="24" Spacing="16" HorizontalAlignment="Left">
+
+            <!-- Шапка сборки -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{x:Bind ViewModel.BuildName, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="{x:Bind ViewModel.BuildSubtitle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!-- Одна крупная кнопка: установить / играть -->
+            <Button
+                Command="{x:Bind ViewModel.PlayCommand}"
+                Content="{x:Bind ViewModel.PlayButtonText, Mode=OneWay}"
+                FontSize="18"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Padding="16,12"
+                Style="{StaticResource AccentButtonStyle}" />
+
+            <ProgressBar
+                Maximum="100"
+                Value="{x:Bind ViewModel.LaunchProgress, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsLaunchBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+
+            <TextBlock Text="{x:Bind ViewModel.LaunchStatus, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <!-- Информационный блок: строки в духе LabeledContent -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="Информация" Style="{StaticResource SubtitleTextBlockStyle}" />
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Версия сборки" Style="{StaticResource InfoLabelStyle}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.BuildVersion, Mode=OneWay}" Style="{StaticResource InfoValueStyle}" />
+                </Grid>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Загрузчик" Style="{StaticResource InfoLabelStyle}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LoaderName, Mode=OneWay}" Style="{StaticResource InfoValueStyle}" />
+                </Grid>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Minecraft" Style="{StaticResource InfoLabelStyle}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.MinecraftVersion, Mode=OneWay}" Style="{StaticResource InfoValueStyle}" />
+                </Grid>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Статус" Style="{StaticResource InfoLabelStyle}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LaunchStatus, Mode=OneWay}" Style="{StaticResource InfoValueStyle}" />
+                </Grid>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Ядро" Style="{StaticResource InfoLabelStyle}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CoreVersionText, Mode=OneWay}" Style="{StaticResource InfoValueStyle}" />
+                </Grid>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Режим" Style="{StaticResource InfoLabelStyle}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ModeLabel}" Style="{StaticResource InfoValueStyle}" />
+                </Grid>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
