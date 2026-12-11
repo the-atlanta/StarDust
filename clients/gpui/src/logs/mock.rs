@@ -1,0 +1,57 @@
+use super::*;
+
+pub(crate) fn preview_entries() -> Vec<LogEntry> {
+    let rows: &[(&str, Level, LogSource, &str, &str)] = &[
+        ("14:02:03.112", Level::Info, LogSource::Launcher, "launcher", "Stardust 2.4.1 · macOS (arm64) · канал stable"),
+        ("14:02:03.204", Level::Debug, LogSource::Launcher, "launcher", "Конфиг: ~/Library/Application Support/Stardust/config.json"),
+        ("14:02:04.010", Level::Info, LogSource::Launcher, "launcher", "Сборка «Stardust SMP» актуальна: 47 модов, хеш совпал"),
+        ("14:02:04.655", Level::Info, LogSource::Launcher, "net/ping", "Пинг mc.stardust.example:27015 — 38 мс"),
+        ("14:02:05.120", Level::Debug, LogSource::Launcher, "skin", "Кеш скина: хит (UUID 7f3a…c21e)"),
+        ("14:02:07.444", Level::Warn, LogSource::Launcher, "net/avatar", "Не удалось загрузить аватар: таймаут сети 10 c, повтор позже"),
+        ("14:02:09.871", Level::Info, LogSource::Launcher, "launcher", "Запуск игры: Java 21.0.5+11-LTS, -Xmx4096M"),
+        ("14:02:10.104", Level::Info, LogSource::Game, "minecraft", "Setting user: Kitsune_9"),
+        ("14:02:10.118", Level::Info, LogSource::Game, "LWJGL", "Backend library: LWJGL 3.3.3+9"),
+        ("14:02:10.512", Level::Info, LogSource::Game, "modloading", "Found mod files: 47 in mods/ (Fabric Loader 0.16.9)"),
+        ("14:02:11.020", Level::Info, LogSource::Game, "Sodium", "Renderer: OpenGL 4.1 Metal — Sodium 0.5.13 загружен"),
+        ("14:02:11.388", Level::Warn, LogSource::Game, "minecraft:client", "Missing texture: stardust:textures/gui/map_frame.png"),
+        ("14:02:11.902", Level::Debug, LogSource::Game, "minecraft:client", "Atlas: blocks 128×128, свет пересчитан"),
+        ("14:02:12.140", Level::Info, LogSource::Game, "minecraft:sound", "Loaded 1 284 sounds from resource packs"),
+        ("14:02:12.655", Level::Info, LogSource::Game, "minecraft:client", "Created: 1920×1080, фулскрин выкл."),
+        ("14:02:13.301", Level::Debug, LogSource::Game, "netty", "Netty 4.1: epoll недоступен, fallback на NIO"),
+        ("14:02:13.977", Level::Info, LogSource::Game, "minecraft:client", "Загрузка мира «Stardust SMP-1»…"),
+        ("14:02:15.440", Level::Info, LogSource::Game, "minecraft:server", "Preparing spawn area: 100%"),
+        ("14:02:16.208", Level::Warn, LogSource::Game, "minecraft:server", "Can't keep up! Running 2043ms behind"),
+        ("14:02:18.764", Level::Info, LogSource::Game, "minecraft:client", "Kitsune_9 joined the game"),
+        ("14:02:20.031", Level::Debug, LogSource::Game, "minecraft:client", "ChunkBuilder: 12 чанков в очереди на рендер"),
+        ("14:02:24.517", Level::Info, LogSource::Game, "chat", "Система: добро пожаловать на Stardust SMP!"),
+        ("14:03:05.882", Level::Warn, LogSource::Game, "minecraft:client", "Shader warning: uniform frame_time не используется"),
+        ("14:03:12.880", Level::Debug, LogSource::Launcher, "launcher", "Heartbeat ядра: ok (пинг 2 мс)"),
+        ("14:03:41.205", Level::Info, LogSource::Game, "minecraft:client", "Kitsune_9 открыл инвентарь"),
+        ("14:03:58.410", Level::Error, LogSource::Game, "minecraft:sound", "Failed to load sound: minecraft:entity.ender_dragon.growl"),
+        ("14:03:58.455", Level::Debug, LogSource::Game, "minecraft:sound", "Пропущен повреждённый ogg (пропущено 3)"),
+        ("14:04:44.120", Level::Info, LogSource::Game, "minecraft:client", "Сохранение мира…"),
+        ("14:05:02.778", Level::Warn, LogSource::Game, "netty", "Read timeout: канал /127.0.0.1:54321 закрыт локально"),
+        ("14:05:19.330", Level::Info, LogSource::Game, "chat", "Kitsune_9 advances: [Войди в Незер]"),
+        ("14:05:27.310", Level::Warn, LogSource::Launcher, "launcher", "Свободно на диске: 3.1 ГБ — сборке нужно ~900 МБ"),
+        ("14:06:11.095", Level::Error, LogSource::Game, "minecraft:client", "Exception in player tick: NullPointerException (мод weather2)"),
+        ("14:06:11.140", Level::Debug, LogSource::Game, "minecraft:client", "Стэк: WeatherHandler.tick ← PlayerEntity.tick"),
+        ("14:06:47.521", Level::Info, LogSource::Game, "minecraft:client", "Скриншот: ~/Pictures/Screenshots/2026-09-12_14.06.47.png"),
+        ("14:07:02.664", Level::Error, LogSource::Launcher, "launcher", "Не удалось сохранить скриншот: ~/Pictures/Screenshots — нет доступа"),
+        ("14:07:33.860", Level::Warn, LogSource::Game, "minecraft:client", "Entity 1842 (zombie) превысил лимит пассажиров, лодка удалена"),
+        ("14:08:02.214", Level::Debug, LogSource::Game, "minecraft:recipes", "RecipeManager: 2 817 рецептов загружено"),
+        ("14:08:15.509", Level::Info, LogSource::Launcher, "launcher", "Автосейв настроек выполнен"),
+        ("14:09:12.640", Level::Info, LogSource::Game, "minecraft:client", "Render thread FPS: 144, GPU: Apple M3"),
+        ("14:09:31.142", Level::Debug, LogSource::Launcher, "launcher", "GC ядра: 12 МБ за 40 мс"),
+        ("14:09:44.301", Level::Error, LogSource::Game, "netty", "Не удалось подключиться к mc.stardust.example:25565: Connection refused"),
+        ("14:09:48.925", Level::Info, LogSource::Launcher, "launcher", "Вышел в меню — сессия игры завершена кодом 0"),
+    ];
+    rows.iter()
+        .map(|&(time, level, source, module, message)| LogEntry {
+            time: time.into(),
+            level,
+            source,
+            module: module.into(),
+            message: message.into(),
+        })
+        .collect()
+}
