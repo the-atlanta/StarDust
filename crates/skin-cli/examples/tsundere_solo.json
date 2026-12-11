@@ -1,0 +1,29 @@
+{
+ "width": 360,
+ "height": 510,
+ "fps": 30,
+ "duration": 2.4,
+ "background": [
+  235,
+  235,
+  240,
+  255
+ ],
+ "actors": [
+  {
+   "skin": "../../../memes/tsundere/skins/nikki.png",
+   "cape": "../../../memes/tsundere/skins/nikki-cape.png",
+   "model": "slim",
+   "clips": [
+    {
+     "clip": "stomp.sdanim",
+     "end": 1.4
+    },
+    {
+     "clip": "cross_arms.sdanim",
+     "start": 1.4
+    }
+   ]
+  }
+ ]
+}

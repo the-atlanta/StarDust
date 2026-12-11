@@ -1,0 +1,1 @@
+{"width":240,"height":340,"duration":0.5,"background":[235,235,240,255],"camera":[{"yaw":25}],"actors":[{"skin":"../skins/classic.png","model":"classic","cape":"../skins/cape.png","clips":[{"clip":"builtin:cheer"}]}]}

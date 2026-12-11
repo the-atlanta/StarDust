@@ -1,0 +1,1 @@
+{"name":"arms_crossed","title":"Скрестил руки","bones":{"clavicle_l":{"rot":[0,-24,0]},"clavicle_r":{"rot":[0,24,0]},"ik_hand_l":{"pos":[-1.8,19,6.19],"pole":[3,-2.96,0.29]},"ik_hand_r":{"pos":[1.8,15.2,4.51],"pole":[-3,-1.44,0.81]},"head":{"rot":[-6,28,4]},"neck":{"rot":[0,8,0]},"upper_chest":{"rot":[-3,4,0]}}}

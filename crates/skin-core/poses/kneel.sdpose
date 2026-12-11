@@ -1,0 +1,1 @@
+{"name":"kneel","title":"На колене","bones":{"thigh_l":{"rot":[-90,0,0]},"shin_l":{"rot":[90,0,0]},"thigh_r":{"rot":[0,0,0]},"shin_r":{"rot":[92,0,0]},"foot_r":{"rot":[20,0,0]},"head":{"rot":[15,0,0]},"upperarm_l":{"rot":[-35,0,8]},"root":{"pos":[0,-5,0]}}}

@@ -1,0 +1,13 @@
+[package]
+name = "skin-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Headless-рендер сцен skin framework в PNG"
+publish = false
+
+[dependencies]
+skin-core = { path = "../skin-core" }
+skin-render = { path = "../skin-render" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

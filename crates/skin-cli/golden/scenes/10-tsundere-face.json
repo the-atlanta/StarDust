@@ -1,0 +1,1 @@
+{"width":240,"height":340,"duration":0.3,"background":[235,235,240,255],"camera":[{"yaw":25,"distance":28,"target":[0,27,0]}],"actors":[{"skin":"../skins/face.png","model":"classic","clips":[{"clip":"builtin:tsundere_face"}]}]}

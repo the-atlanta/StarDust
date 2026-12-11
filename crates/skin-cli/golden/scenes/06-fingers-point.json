@@ -1,0 +1,1 @@
+{"width":240,"height":340,"duration":0.1,"background":[235,235,240,255],"camera":[{"yaw":-65,"pitch":12,"distance":42,"target":[-3,21,3]}],"actors":[{"skin":"../skins/classic.png","model":"classic","fingers":true,"clips":[{"clip":"pose:point"}]}]}

@@ -1,0 +1,11 @@
+[package]
+name = "skin-render"
+version = "0.1.0"
+edition = "2021"
+description = "Stardust skin framework: wgpu offscreen-рендер сцены с несколькими игроками"
+publish = false
+
+[dependencies]
+skin-core = { path = "../skin-core" }
+wgpu = { version = "30", default-features = false, features = ["metal", "vulkan", "dx12", "wgsl", "std"] }
+pollster = "0.4"
