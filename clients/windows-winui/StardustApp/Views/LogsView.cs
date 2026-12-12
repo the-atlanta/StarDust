@@ -21,17 +21,6 @@ internal sealed class LogsView : PageView
 
     public LogsView(MainWindow shell) : base(shell, "Логи")
     {
-        Action(_query);
-        Action(_level);
-        Action(Ui.Button("Копировать", () =>
-        {
-            var package = new DataPackage();
-            package.SetText(string.Join(Environment.NewLine, _lines));
-            Clipboard.SetContent(package);
-            return Task.CompletedTask;
-        }));
-        Action(_regex);
-        Action(_follow);
         _regex.Click += async (_, _) => await ReloadAsync();
         _level.SelectionChanged += async (_, _) => await ReloadAsync();
         _query.KeyDown += async (_, e) =>
@@ -40,8 +29,39 @@ internal sealed class LogsView : PageView
         };
     }
 
+    private Grid? _toolbar;
+
+    /// <summary>Панель фильтров: поиск тянется, остальное по размеру — не обрезается в узком окне.</summary>
+    private Grid Toolbar()
+    {
+        if (_toolbar is not null) return _toolbar;
+        var copy = Ui.Button("", () =>
+        {
+            var package = new DataPackage();
+            package.SetText(string.Join(Environment.NewLine, _lines));
+            Clipboard.SetContent(package);
+            return Task.CompletedTask;
+        });
+        copy.Content = Art.Icon("\uE8C8");
+        ToolTipService.SetToolTip(copy, "Копировать");
+        _query.Width = double.NaN;
+        _follow.OnContent = _follow.OffContent = "";
+        ToolTipService.SetToolTip(_follow, "Следить за новыми строками");
+        var bar = new Grid { ColumnSpacing = 8 };
+        FrameworkElement[] parts = [_query, _level, _regex, copy, _follow];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            parts[i].VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(parts[i], i);
+            bar.Children.Add(parts[i]);
+        }
+        return _toolbar = bar;
+    }
+
     protected override Task LoadAsync()
     {
+        Add(Toolbar());
         _lines.Clear();
         var view = new TextBlock
         {

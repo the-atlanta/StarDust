@@ -10,7 +10,7 @@ internal sealed class HomeView : PageView
 {
     private const double RowPitch = 32;
     /// <summary>Высота всего, что выше строк карточки, плюс нижние поля окна.</summary>
-    private const double Above = 390;
+    private const double Above = 340;
 
     private Action? _refit;
 
@@ -56,6 +56,7 @@ internal sealed class HomeView : PageView
         {
             icon.Glyph = isRunning ? "" : "";
             label.Text = isRunning ? "Остановить" : "Играть";
+            play.Style = (Style)Application.Current.Resources[isRunning ? "DefaultButtonStyle" : "AccentButtonStyle"];
         }
         var progress = new ProgressBar { Maximum = 1 };
         var status = Ui.Text("", 12, dim: true);
@@ -74,6 +75,9 @@ internal sealed class HomeView : PageView
             DefaultButton = ContentDialogButton.Primary,
         };
         var note = Ui.Text("", dim: true);
+        note.Visibility = Visibility.Collapsed;
+        note.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
+            note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         var operation = "";
 
         cancel.Click += async (_, _) => await Guard(note,
@@ -161,10 +165,15 @@ internal sealed class HomeView : PageView
     {
         var all = new HyperlinkButton { Content = "Все", Padding = new Thickness(4, 0, 4, 0) };
         all.Click += (_, _) => Shell.Navigate(target);
-        var header = Ui.Row(8, Ui.Text(title, 14, bold: true));
-        if (chip is not null) header.Children.Add(chip);
+        var name = Ui.Text(title, 14, bold: true);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        var header = Ui.Row(8, name);
+        if (chip is FrameworkElement chips)
+        {
+            header.Children.Add(chips);
+            SizeChanged += (_, e) => chips.Visibility = e.NewSize.Width < 620 ? Visibility.Collapsed : Visibility.Visible;
+        }
         var card = Ui.Card(Ui.Col(10, Ui.Split(header, all), rows));
-        card.VerticalAlignment = VerticalAlignment.Top;
         card.Padding = new Thickness(8, 14, 8, 8);
         ((StackPanel)card.Child).Children.OfType<Grid>().First().Margin = new Thickness(8, 0, 8, 0);
         // Клик по свободному месту карточки открывает раздел, как на маке.

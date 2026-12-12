@@ -24,6 +24,9 @@ internal static class Shots
     {
         _done = true;
         Directory.CreateDirectory(folder);
+        // STARDUST_SHOTS_SIZE=640x500 — проверка маленьких и больших окон.
+        if (Environment.GetEnvironmentVariable("STARDUST_SHOTS_SIZE")?.Split('x') is [var w, var h])
+            shell.AppWindow.Resize(new Windows.Graphics.SizeInt32(int.Parse(w), int.Parse(h)));
         await Task.Delay(1500);
         shell.Surface.Background = Ui.Res("SolidBackgroundFillColorBaseBrush");
         await Save(shell, folder, "00-start");

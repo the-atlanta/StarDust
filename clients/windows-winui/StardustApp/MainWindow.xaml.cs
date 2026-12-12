@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         SystemBackdrop = WinStyle.Backdrop();
         ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 780));
         Api = new CoreClient(CoreProcess.Address);
         var find = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
@@ -44,6 +45,7 @@ public sealed partial class MainWindow : Window
         };
         find.Invoked += (_, e) => { _strip?.FocusSearch(); e.Handled = true; };
         Root.KeyboardAccelerators.Add(find);
+        Root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
         string[] sections = ["home", "build", "logs", "map", "rating", "achievements"];
         for (var i = 0; i < sections.Length; i++)
         {
@@ -98,7 +100,11 @@ public sealed partial class MainWindow : Window
         Root.RowDefinitions.Add(new RowDefinition());
         _strip = new TitleStrip(Version.DemoMode) { Bare = true };
         Root.Children.Add(_strip);
-        SetTitleBar(_strip.Drag);
+        // Область перетаскивания задаём после раскладки и при каждом изменении
+        // ширины, иначе она накрывает поиск и колокольчик.
+        var drag = _strip.Drag;
+        drag.Loaded += (_, _) => SetTitleBar(drag);
+        drag.SizeChanged += (_, _) => SetTitleBar(drag);
         Grid.SetRow((FrameworkElement)content, 1);
         Root.Children.Add(content);
         Grid.SetRow(Notify.Host, 1);

@@ -36,6 +36,7 @@ public static class ErrorText
         "java.vendor_not_available" => "Эта Java пока недоступна.",
         "map.upstream_not_configured" => "Карта не настроена.",
         "" => "Ядро отклонило запрос.",
+        _ when code.EndsWith(".demo_mode") => "Недоступно в демо-режиме.",
         _ => $"Ошибка: {code}",
     };
 }

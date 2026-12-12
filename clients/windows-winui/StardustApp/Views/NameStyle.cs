@@ -47,7 +47,7 @@ internal static class NameStyle
         var column = Ui.Col(10, Box(name), Box(line));
         if (profile.Badges.Count > 0)
         {
-            var row = Ui.Row(8, Ui.Text("Значок"), Pick("Нет", () => { badge = null; Refresh(); }));
+            var row = Ui.Row(8, Label("Значок"), Pick("Нет", () => { badge = null; Refresh(); }));
             foreach (var item in profile.Badges)
             {
                 var button = Pick(item.Emoji, () => { badge = item.Id; Refresh(); });
@@ -58,12 +58,11 @@ internal static class NameStyle
         }
         if (profile.Gradients.Count > 0)
         {
-            var row = Ui.Row(8, Ui.Text("Цвет ника"), Pick("Нет", () => { gradient = null; Refresh(); }));
+            var row = Ui.Row(8, Label("Цвет ника"), Pick("Нет", () => { gradient = null; Refresh(); }));
             foreach (var item in profile.Gradients)
             {
                 var button = Pick("", () => { gradient = item.Id; Refresh(); });
                 button.Background = Gradient(item);
-                button.Width = 36;
                 ToolTipService.SetToolTip(button, item.Label);
                 row.Children.Add(button);
             }
@@ -91,6 +90,15 @@ internal static class NameStyle
         return Ui.Card(column);
     }
 
+    /// <summary>Подписи одной ширины и по центру кнопок.</summary>
+    private static TextBlock Label(string text)
+    {
+        var block = Ui.Text(text);
+        block.Width = 80;
+        block.VerticalAlignment = VerticalAlignment.Center;
+        return block;
+    }
+
     private static TextBlock Chat(double size) => new() { FontFamily = new FontFamily("Cascadia Mono"), FontSize = size, TextWrapping = TextWrapping.Wrap };
 
     private static Border Box(TextBlock text) => new()
@@ -107,7 +115,7 @@ internal static class NameStyle
 
     private static Button Pick(string label, Action choose)
     {
-        var button = new Button { Content = label, MinWidth = 36, Height = 32 };
+        var button = new Button { Content = label, Width = 52, Height = 32, Padding = new Thickness(0) };
         button.Click += (_, _) => choose();
         return button;
     }

@@ -41,6 +41,13 @@ internal sealed class TitleStrip : Grid
         title.HorizontalAlignment = HorizontalAlignment.Left;
         drag.Children.Add(title);
         Drag = drag;
+        // Узкое окно: убираем подпись и сжимаем поиск, чтобы ничего не обрезалось.
+        SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 820;
+            title.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            _search.Width = narrow ? Math.Max(160, e.NewSize.Width - 290) : 340;
+        };
 
         _bell.Click += (_, _) => new Flyout { Content = Notify.Panel() }.ShowAt(_bell);
         Notify.Changed += () =>

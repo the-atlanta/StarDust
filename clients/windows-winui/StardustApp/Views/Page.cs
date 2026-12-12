@@ -9,14 +9,17 @@ internal abstract class PageView : Grid
 {
     private readonly StackPanel _body = new() { Spacing = 12 };
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    private readonly Border _footer = new() { Padding = new Thickness(28, 0, 28, 20), Visibility = Visibility.Collapsed };
+    private readonly Border _footer = new() { Padding = new Thickness(28, 0, 28, 20), MaxWidth = Column, Visibility = Visibility.Collapsed };
     private int _generation;
+
+    /// <summary>Шире колонка не растёт: на больших мониторах она по центру.</summary>
+    protected const double Column = 1000;
 
     /// <param name="title">Пусто — экран рисует собственную шапку (Главная).</param>
     protected PageView(MainWindow shell, string title)
     {
         Shell = shell;
-        var content = new StackPanel { Spacing = 14, Padding = new Thickness(28, 20, 28, 20) };
+        var content = new StackPanel { Spacing = 14, Padding = new Thickness(28, 20, 28, 20), MaxWidth = Column };
         if (title.Length > 0)
         {
             var heading = Ui.Col(0, Ui.Text(title, 28, bold: true));

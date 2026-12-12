@@ -60,6 +60,19 @@ internal sealed class AccountView : PageView
         columns.Children.Add(card);
         columns.Children.Add(right);
         Add(columns);
+        // В узком окне модель и настройки идут друг под другом.
+        columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        columns.RowSpacing = 12;
+        columns.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 640;
+            Grid.SetColumn(right, narrow ? 0 : 1);
+            Grid.SetRow(right, narrow ? 1 : 0);
+            Grid.SetColumnSpan(right, narrow ? 2 : 1);
+            Grid.SetColumnSpan(card, narrow ? 2 : 1);
+            card.HorizontalAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        };
         _ = Model(model, turn, Leaving.Token);
         await AddStats(profile);
     }

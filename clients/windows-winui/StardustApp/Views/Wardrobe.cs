@@ -25,6 +25,9 @@ internal static class Wardrobe
         var cape = new ToggleSwitch { IsOn = true, OnContent = "Плащ", OffContent = "Плащ" };
         var arms = new ComboBox { ItemsSource = new[] { "Широкие руки", "Тонкие руки" }, SelectedIndex = 0, Width = 220 };
         var note = Ui.Text("", 12, dim: true);
+        var missing = Ui.Text("", 12, dim: true);
+        missing.Width = 220;
+        missing.HorizontalAlignment = HorizontalAlignment.Center;
 
         async Task Draw()
         {
@@ -48,7 +51,12 @@ internal static class Wardrobe
                     model.Source = await Ui.Png(call.ResponseStream.Current.Png.ToByteArray());
             }
             catch (Exception) when (token.IsCancellationRequested) { }
-            catch (Exception error) { note.Text = ErrorText.Of(error); }
+            catch (Exception error)
+            {
+                // Без модели не держим пустое место и мёртвые переключатели позы.
+                model.Visibility = pose.Visibility = cape.Visibility = Visibility.Collapsed;
+                missing.Text = "Предпросмотр: " + ErrorText.Of(error);
+            }
         }
 
         async Task Change(string done, Func<Task> work)
@@ -108,7 +116,7 @@ internal static class Wardrobe
         {
             XamlRoot = root,
             Title = "Гардероб",
-            Content = new ScrollViewer { Content = Ui.Row(20, Ui.Col(8, model, pose, cape), right) },
+            Content = new ScrollViewer { Content = Ui.Row(20, Ui.Col(8, model, missing, pose, cape), right) },
             CloseButtonText = "Готово",
         };
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
