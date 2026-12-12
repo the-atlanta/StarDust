@@ -17,8 +17,8 @@ internal static class NameStyle
         var savedBadge = badge;
         var savedGradient = gradient;
 
-        var name = Chat(22);
-        var line = Chat(14);
+        var name = new MinecraftText(api, 3);
+        var line = new MinecraftText(api);
         var save = new Button
         {
             Content = "Сохранить стиль",
@@ -26,15 +26,16 @@ internal static class NameStyle
             Visibility = Visibility.Collapsed,
         };
 
-        void Fill(TextBlock target, string before, string after)
+        void Fill(MinecraftText target, string before, string after)
         {
-            target.Inlines.Clear();
-            target.Inlines.Add(Run(before, White()));
-            if (profile.Badges.FirstOrDefault(b => b.Id == badge) is { } chosen)
-                target.Inlines.Add(Run(chosen.Emoji + " ", Art.Hex(chosen.Color, "TextFillColorPrimaryBrush")));
-            var color = profile.Gradients.FirstOrDefault(g => g.Id == gradient);
-            target.Inlines.Add(Run(profile.Username, color is null ? White() : Gradient(color)));
-            target.Inlines.Add(Run(after, White()));
+            const string white = "#ffffff";
+            var runs = new List<(string, string, string)> { (before, white, "") };
+            if (profile.Badges.FirstOrDefault(x => x.Id == badge) is { } chosen)
+                runs.Add((chosen.Emoji + " ", chosen.Color, ""));
+            var color = profile.Gradients.FirstOrDefault(x => x.Id == gradient);
+            runs.Add((profile.Username, color?.ColorStart ?? white, color?.ColorEnd ?? ""));
+            runs.Add((after, white, ""));
+            target.Show(runs);
         }
 
         void Refresh()
@@ -99,19 +100,13 @@ internal static class NameStyle
         return block;
     }
 
-    private static TextBlock Chat(double size) => new() { FontFamily = new FontFamily("Cascadia Mono"), FontSize = size, TextWrapping = TextWrapping.Wrap };
-
-    private static Border Box(TextBlock text) => new()
+    private static Border Box(FrameworkElement text) => new()
     {
         Child = text,
         Padding = new Thickness(10),
-        CornerRadius = new CornerRadius(8),
+        CornerRadius = WinStyle.Radius(8),
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(192, 0, 0, 0)),
     };
-
-    private static Brush White() => new SolidColorBrush(Microsoft.UI.Colors.White);
-
-    private static Microsoft.UI.Xaml.Documents.Run Run(string text, Brush brush) => new() { Text = text, Foreground = brush };
 
     private static Button Pick(string label, Action choose)
     {
