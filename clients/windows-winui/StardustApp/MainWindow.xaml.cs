@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         SystemBackdrop = WinStyle.Backdrop();
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "stardust.ico"));
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 780));

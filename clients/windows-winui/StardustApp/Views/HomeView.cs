@@ -15,6 +15,8 @@ internal sealed class HomeView : PageView
     {
         SizeChanged += (_, _) => _refit?.Invoke();
         Unloaded += (_, _) => _detach?.Invoke();
+        // Баннер у каждой темы свой.
+        ActualThemeChanged += async (_, _) => await ReloadAsync();
         // Акцент сменили в настройках Windows — перекрашиваемся на ходу. Событие
         // приходит не из потока окна.
         _system.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(async () =>
@@ -129,7 +131,7 @@ internal sealed class HomeView : PageView
         _detach = () => launch.Changed -= Show;
         Show();
         inside.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Hero(Banner.Make(inside));
+        Hero(Banner.Make(inside, ActualTheme == ElementTheme.Light));
         Add(Ui.Col(8, busy, note));
         if (Shell.PlayRequested) _ = launch.StartAsync();
         Shell.PlayRequested = false;
@@ -141,7 +143,8 @@ internal sealed class HomeView : PageView
         {
             "sync.fetching_manifest" => "Получаем манифест",
             "sync.planning" => "Считаем, что скачать",
-            "syncing" or "sync.downloading" => "Скачиваем файлы",
+            "sync.downloading" => "Скачиваем файлы",
+            _ when s.Phase.EndsWith("syncing") => "Скачиваем файлы",
             "launch.checking_env" => "Проверяем окружение",
             _ when s.Phase.EndsWith("preparing_runtime") => "Готовим Java и файлы игры (это долго)",
             "launch.starting_process" => "Запускаем игру",

@@ -26,6 +26,7 @@ internal sealed class SettingsView : PageView
             if (java.Count == 0) Add(Ui.Text("Пока нет: ядро скачает нужную при запуске.", dim: true));
             foreach (var runtime in java)
                 Add(Ui.Card(Ui.Col(2, Ui.Text($"{runtime.Vendor} {runtime.VersionString}"), Ui.Text(runtime.Path, 12, dim: true))));
+            AddBanner();
             AddClassicDesign();
             await AddDeveloper();
             return;
@@ -47,7 +48,17 @@ internal sealed class SettingsView : PageView
             s.PreloadDisabledMods, v => new SettingsPatch { PreloadDisabledMods = v }));
     }
 
+    private void AddBanner()
+    {
+        var box = new ComboBox { MinWidth = 170 };
+        foreach (var name in new[] { "Город", "Свет и звёзды", "Мягкие холмы" }) box.Items.Add(name);
+        box.SelectedIndex = (int)Banner.Choice;
+        box.SelectionChanged += (_, _) => Banner.Choice = (BannerKind)box.SelectedIndex;
+        Add(Ui.Setting("\uE771", "Баннер на главной", Ui.Text("Город и холмы меняются вместе с темой", 12, dim: true), box));
+    }
+
     /// <summary>Вернуться к классическому дизайну: ядро остановит это окно и откроет то.</summary>
+    // Force: игра и загрузки живут в ядре, закрытие окна их не трогает.
     private void AddClassicDesign()
     {
         var back = new Button { Content = "Переключить" };
@@ -57,15 +68,14 @@ internal sealed class SettingsView : PageView
             try
             {
                 await Api.Settings.UpdateSettingsAsync(new SettingsPatch { LegacyDesign = true });
-                await Api.Launcher.SwitchLauncherAsync(new SwitchLauncherRequest { Variant = LauncherVariant.Gpui });
+                await Api.Launcher.SwitchLauncherAsync(new SwitchLauncherRequest
+                    { Variant = LauncherVariant.Gpui, Force = true });
             }
             // Ядро закрывает нас по ходу переключения: ответ может не дойти, это успех.
             catch (Grpc.Core.RpcException error) when (error.Status.Detail.StartsWith("launcher."))
             {
                 await Api.Settings.UpdateSettingsAsync(new SettingsPatch { LegacyDesign = false });
-                Notify.Toast(error.Status.Detail.Contains("unsafe_to_stop")
-                    ? "Сначала закройте игру или дождитесь конца загрузки"
-                    : "Не получилось открыть классический дизайн");
+                Notify.Toast("Не получилось открыть классический дизайн");
                 back.IsEnabled = true;
             }
             catch (Grpc.Core.RpcException) { }

@@ -10,6 +10,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationIcon>Assets\stardust.ico</ApplicationIcon>
     <!-- Unpackaged-приложение: запускается exe-файлом, без MSIX. -->
     <WindowsPackageType>None</WindowsPackageType>
     <!-- Windows App SDK едет рядом с приложением, отдельный runtime не нужен. -->

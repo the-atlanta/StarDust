@@ -1,6 +1,7 @@
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Stardust.Client;
@@ -12,11 +13,20 @@ internal static class Ui
 {
     public static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
+    // Цвета только через ThemeResource: кисть, взятая из ресурсов приложения,
+    // не меняется вместе с темой и не знает про тёмный баннер в светлой теме.
+    private static Style Themed(string target, string setters) => (Style)XamlReader.Load(
+        $"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='{target}'>{setters}</Style>");
+
+    private static string Theme(string property, string key) => $"<Setter Property='{property}' Value='{{ThemeResource {key}}}'/>";
+
+    private static Style? _dim, _card;
+
     public static TextBlock Text(string text, double size = 14, bool bold = false, bool dim = false)
     {
         var block = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
         if (bold) block.FontWeight = FontWeights.SemiBold;
-        if (dim) block.Foreground = Res("TextFillColorSecondaryBrush");
+        if (dim) block.Style = _dim ??= Themed("TextBlock", Theme("Foreground", "TextFillColorSecondaryBrush"));
         return block;
     }
 
@@ -50,8 +60,8 @@ internal static class Ui
         Padding = new Thickness(16, 14, 16, 14),
         CornerRadius = WinStyle.Radius(8),
         BorderThickness = new Thickness(WinStyle.Ten ? 0 : 1),
-        BorderBrush = Res("CardStrokeColorDefaultBrush"),
-        Background = Res("CardBackgroundFillColorDefaultBrush"),
+        Style = _card ??= Themed("Border",
+            Theme("BorderBrush", "CardStrokeColorDefaultBrush") + Theme("Background", "CardBackgroundFillColorDefaultBrush")),
     };
 
     /// <summary>Карточка настройки: значок, название с подписью, контрол справа.</summary>

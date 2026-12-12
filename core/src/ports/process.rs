@@ -7,6 +7,10 @@ use async_trait::async_trait;
 
 use crate::error::Result;
 
+#[cfg(windows)]
+#[path = "taskbar_windows.rs"]
+mod taskbar_windows;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpawnSpec {
     /// Файл для stdout и stderr процесса; `None` — вывод отбрасывается.
@@ -115,6 +119,8 @@ impl ProcessRunner for RealProcessRunner {
         let program = spec.argv.first().cloned().unwrap_or_default();
         let child = cmd.spawn().map_err(|e| crate::error::DomainError::from_io(&e))?;
         let pid = child.id().unwrap_or(0);
+        #[cfg(windows)]
+        taskbar_windows::join_group(pid);
         let start_time = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())

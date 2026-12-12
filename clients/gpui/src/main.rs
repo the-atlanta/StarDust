@@ -58,7 +58,21 @@ fn window_size(cx: &mut App) -> (f32, f32) {
     )
 }
 
+/// Один ID у обоих дизайнов: на панели задач Windows это одна группа.
+#[cfg(windows)]
+fn join_taskbar_group() {
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> i32;
+    }
+    let id: Vec<u16> = "Stardust.Launcher\0".encode_utf16().collect();
+    // SAFETY: строка завершена нулём и жива на всё время вызова.
+    unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+}
+
 fn main() {
+    #[cfg(windows)]
+    join_taskbar_group();
     // Headless-рендер кадров скина (debug-инструмент, без окна).
     if let Some(out_dir) = crate::env_gate::var("STARDUST_GPUI_RENDER_FRAMES") {
         match render_dump::run(&out_dir) {
