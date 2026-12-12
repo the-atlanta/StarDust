@@ -1,0 +1,95 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Stardust.Core.V1;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace Stardust.App.Views;
+
+/// <summary>Живой поток логов ядра; фильтры применяет ядро.</summary>
+internal sealed class LogsView : PageView
+{
+    private const int Keep = 400;
+
+    private readonly ComboBox _level = new() { ItemsSource = new[] { "Все уровни", "DEBUG+", "INFO+", "WARN+", "ERROR" }, SelectedIndex = 2 };
+    private readonly TextBox _query = new() { PlaceholderText = "Поиск", Width = 260 };
+    private readonly Queue<string> _lines = new();
+    private readonly ToggleSwitch _follow = new() { IsOn = true, OnContent = "Следить", OffContent = "Следить", MinWidth = 0 };
+    private readonly ToggleButton _regex = new() { Content = "Regex" };
+    private int _source;
+
+    public LogsView(MainWindow shell) : base(shell, "Логи")
+    {
+        Action(_query);
+        Action(_level);
+        Action(Ui.Button("Копировать", () =>
+        {
+            var package = new DataPackage();
+            package.SetText(string.Join(Environment.NewLine, _lines));
+            Clipboard.SetContent(package);
+            return Task.CompletedTask;
+        }));
+        Action(_regex);
+        Action(_follow);
+        _regex.Click += async (_, _) => await ReloadAsync();
+        _level.SelectionChanged += async (_, _) => await ReloadAsync();
+        _query.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter) await ReloadAsync();
+        };
+    }
+
+    protected override Task LoadAsync()
+    {
+        _lines.Clear();
+        var view = new TextBlock
+        {
+            FontFamily = new FontFamily("Cascadia Mono"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+        };
+        var tabs = Segments(_source, i => { _source = i; _ = ReloadAsync(); }, "Все", "Игра", "Ядро", "Лаунчер");
+        tabs.HorizontalAlignment = HorizontalAlignment.Left;
+        Add(tabs);
+        var scroller = new ScrollViewer { Content = view, Height = 500 };
+        view.SizeChanged += (_, _) => { if (_follow.IsOn) scroller.ChangeView(null, double.MaxValue, null, true); };
+        Add(Ui.Card(scroller));
+        _ = Stream(view, Leaving.Token);
+        return Task.CompletedTask;
+    }
+
+    private async Task Stream(TextBlock view, CancellationToken leaving)
+    {
+        var filter = new LogFilter();
+        if (_level.SelectedIndex > 0) filter.MinLevel = (LogLevel)_level.SelectedIndex;
+        if (_query.Text.Length > 0) filter.Query = _query.Text;
+        filter.Regex = _regex.IsChecked == true;
+        if (_source > 0) filter.Source = _source switch { 1 => LogSource.Game, 2 => LogSource.Core, _ => LogSource.Launcher };
+        try
+        {
+            using var call = Api.Logs.SubscribeLogs(new LogSubscribeRequest { Filter = filter });
+            var shown = DateTime.MinValue;
+            while (await call.ResponseStream.MoveNext(leaving))
+            {
+                var e = call.ResponseStream.Current;
+                var time = DateTimeOffset.FromUnixTimeMilliseconds(e.TimestampMs).ToLocalTime();
+                _lines.Enqueue($"{time:HH:mm:ss.fff} [{e.Source}] {e.Level.ToString().ToUpperInvariant()} {e.Target}: {e.Message}");
+                if (_lines.Count > Keep) _lines.Dequeue();
+                // Повтор буфера идёт пачкой: перерисовываем не чаще 5 раз в секунду.
+                if (DateTime.UtcNow - shown > TimeSpan.FromMilliseconds(200))
+                {
+                    await Task.Delay(200, leaving);
+                    view.Text = string.Join(Environment.NewLine, _lines);
+                    shown = DateTime.UtcNow;
+                }
+            }
+        }
+        catch (Exception) when (leaving.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            view.Text = Stardust.Client.ErrorText.Of(error);
+        }
+    }
+}

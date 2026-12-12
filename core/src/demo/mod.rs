@@ -8,6 +8,7 @@ pub mod account;
 pub mod achievements;
 pub mod assets;
 pub mod auth;
+pub mod community;
 pub mod diagnostics;
 pub mod logs;
 pub mod map;

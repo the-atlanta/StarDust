@@ -1,7 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
-using Stardust.App.ViewModels;
-using Stardust.Client;
 
 namespace Stardust.App;
 
@@ -11,32 +8,22 @@ public partial class App : Application
 
     public App()
     {
+        // Интерфейс русский: даты и числа тоже.
+        System.Globalization.CultureInfo.DefaultThreadCurrentCulture =
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
         InitializeComponent();
-
-        var isMock = Environment.GetCommandLineArgs()
-            .Skip(1)
-            .Any(argument => string.Equals(argument, "--mock", StringComparison.OrdinalIgnoreCase));
-
-        var services = new ServiceCollection();
-        if (isMock)
+        // Ошибка в обработчике UI не должна закрывать лаунчер: пишем и живём дальше.
+        UnhandledException += (_, e) =>
         {
-            services.AddSingleton<ILauncherBackend, MockLauncherBackend>();
-        }
-        else
-        {
-            services.AddSingleton<ILauncherBackend>(_ => new GrpcLauncherBackend());
-        }
-
-        services.AddSingleton(provider =>
-            new ShellViewModel(provider.GetRequiredService<ILauncherBackend>(), isMock));
-        Services = services.BuildServiceProvider();
+            e.Handled = true;
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "stardust-winui.log"),
+                $"{DateTime.Now:O} {e.Exception}{Environment.NewLine}");
+        };
     }
-
-    /// <summary>Контейнер для страниц, которые создаёт Frame без DI.</summary>
-    public static IServiceProvider Services { get; private set; } = null!;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        WinStyle.Apply(Resources);
         _window = new MainWindow();
         _window.Activate();
     }

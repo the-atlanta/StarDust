@@ -148,6 +148,12 @@ pub async fn serve_with_listener(
             .add_service(services::launcher::launcher_server(launcher_service))
             .add_service(AchievementsServiceServer::new(demo::achievements::DemoAchievementsService))
             .add_service(AssetsServiceServer::new(demo::assets::DemoAssetsService))
+            .add_service(proto::news_service_server::NewsServiceServer::new(
+                demo::community::DemoNewsService,
+            ))
+            .add_service(proto::server_stats_service_server::ServerStatsServiceServer::new(
+                demo::community::DemoServerStatsService,
+            ))
             .add_service(proto::account_service_server::AccountServiceServer::new(
                 demo::account::DemoAccountService,
             ))
