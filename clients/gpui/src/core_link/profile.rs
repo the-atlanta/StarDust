@@ -50,6 +50,8 @@ pub struct AccountState {
     pub gradients: Vec<Gradient>,
     pub badge: Option<i32>,
     pub gradient: Option<i32>,
+    pub playtime_secs: Option<u64>,
+    pub last_joined_at: Option<String>,
 }
 
 impl AccountState {
@@ -79,6 +81,8 @@ pub(crate) async fn poll(shared: &Shared, channel: &Channel) {
         let profile = value.into_inner();
         shared.update(|s| {
             s.account.is_admin = Some(profile.is_admin);
+            s.account.playtime_secs = profile.playtime_secs.and_then(|v| u64::try_from(v).ok());
+            s.account.last_joined_at = profile.last_joined_at;
             s.account.uuid = profile.uuid;
             s.account.badge = profile.active_badge_id;
             s.account.gradient = profile.active_gradient_id;

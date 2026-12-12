@@ -81,6 +81,6 @@ impl HomeView {
                         move |_, _, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone())),
                     ))),
             )
-            .child(ui::caption(dev_text).font_family("Menlo"))
+            .child(ui::caption(dev_text).font_family(crate::platform::MONO))
     }
 }

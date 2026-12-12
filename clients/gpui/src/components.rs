@@ -41,7 +41,7 @@ pub fn ghost_button(
         .border_color(theme::glass_border())
         .text_size(px(14.))
         .line_height(px(17.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .font_weight(FontWeight::BOLD)
         .text_color(theme::text())
         .cursor_pointer()
         .hover(|style| {

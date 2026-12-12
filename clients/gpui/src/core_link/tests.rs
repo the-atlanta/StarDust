@@ -12,7 +12,7 @@ fn only_mod_jars_are_mods_and_install_follows_presence() {
         enabled,
         present,
         description: String::new(),
-        size_bytes: None,
+        size_bytes: None, icon_png: Default::default()
     };
     let mods = build_data::mods_from(ModChoicesResponse {
         generation: 1,
@@ -59,7 +59,7 @@ fn content_keeps_pack_folders_with_paths() {
         enabled: true,
         present: true,
         description: String::new(),
-        size_bytes: Some(42),
+        size_bytes: Some(42), icon_png: Default::default()
     };
     let content = build_data::content_from(ModChoicesResponse {
         generation: 1,

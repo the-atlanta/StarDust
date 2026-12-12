@@ -8,10 +8,10 @@ pub(crate) const MEMORY_MIN: u32 = 4096;
 /// (ключ настройки ядра, заголовок карточки, пояснение) — как JavaProvider оригинала.
 const JAVA_PROVIDERS: [(&str, &str, &str); 7] = [
     ("auto", "Автоматически", "Лаунчер сам выберет лучший вариант: Java лаунчера, системную или предложит скачать."),
-    ("temurin", "Java лаунчера: Temurin", "Использовать Eclipse Temurin 21 из managed runtime лаунчера."),
-    ("corretto", "Java лаунчера: Corretto", "Использовать Amazon Corretto 21 из managed runtime лаунчера."),
-    ("microsoft", "Java лаунчера: Microsoft", "Использовать Microsoft Build of OpenJDK 21 из managed runtime лаунчера."),
-    ("zulu", "Java лаунчера: Zulu", "Использовать Azul Zulu 21 из managed runtime лаунчера."),
+    ("temurin", "Java лаунчера: Temurin", "Использовать Eclipse Temurin {java} из managed runtime лаунчера."),
+    ("corretto", "Java лаунчера: Corretto", "Использовать Amazon Corretto {java} из managed runtime лаунчера."),
+    ("microsoft", "Java лаунчера: Microsoft", "Использовать Microsoft Build of OpenJDK {java} из managed runtime лаунчера."),
+    ("zulu", "Java лаунчера: Zulu", "Использовать Azul Zulu {java} из managed runtime лаунчера."),
     ("system", "Системная Java", "Использовать Java из PATH/JAVA_HOME. Подходит, если вы сами управляете Java."),
     ("custom", "Свой путь", "Указать конкретный java/java.exe или выбрать его из установленных ниже."),
 ];
@@ -90,6 +90,8 @@ impl HomeView {
         // Java: карточки поставщика пишут java_provider в настройки ядра;
         // список установленных — ListJavaRuntimes того же ядра.
         let provider = self.state.java_provider.clone().unwrap_or_default();
+        // Ядро сообщает мажор Java под текущую сборку; до ответа - 25.
+        let major = self.state.java.as_ref().map(|j| j.major).filter(|m| *m > 0).unwrap_or(25);
         let provider_cards: Vec<AnyElement> = JAVA_PROVIDERS
             .iter()
             .enumerate()
@@ -114,7 +116,7 @@ impl HomeView {
                         cx.notify();
                     }))
                     .child(ui::heading(*title))
-                    .child(ui::caption(*note))
+                    .child(ui::caption(note.replace("{java}", &major.to_string())))
                     .into_any_element()
             })
             .collect();
@@ -200,7 +202,7 @@ impl HomeView {
             .child(ui::caption("Java и прокси обычно не нужно менять. Эти параметры полезны для диагностики запуска, корпоративных сетей и ручной настройки JVM."))
             .child(div().h(px(1.)).bg(theme::glass_border()))
             .child(ui::heading("Java"))
-            .child(ui::caption("Сборка требует Java 21+. По умолчанию лаунчер использует скачанную Java Temurin; для Java 21 доступны также Corretto, Microsoft и Zulu."))
+            .child(ui::caption(format!("Сборка требует Java {major}+. По умолчанию лаунчер использует скачанную Java Temurin; для Java 21 доступны также Corretto, Microsoft и Zulu.")))
             .children(cve)
             .child(div().flex().flex_wrap().gap(px(10.)).children(provider_cards))
             .children(custom_path)
@@ -215,7 +217,5 @@ impl HomeView {
 }
 
 fn total_memory_mb() -> u64 {
-    let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
-    let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    (pages.max(0) as u64 * size.max(0) as u64) >> 20
+    crate::platform::total_memory_mb()
 }

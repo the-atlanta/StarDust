@@ -26,7 +26,7 @@ pub fn render_aurora(size: Size<Pixels>) -> Arc<Image> {
 
     let (look, accent) = theme::appearance();
     let custom = if accent == 2 { format!("-{:06x}", theme::custom_hex()) } else { String::new() };
-    let name = format!("aurora-{width}x{height}-{look}{accent}{custom}.png");
+    let name = format!("aurora2-{width}x{height}-{look}{accent}{custom}.png");
     let cache_path = crate::skin::cache_dir().join(name);
     if let Ok(bytes) = std::fs::read(&cache_path) {
         if let Ok(decoded) = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png) {
@@ -176,8 +176,9 @@ fn paint_stars(bitmap: &mut Bitmap) {
         for star in make_stars(count, seed) {
             let cx = star.x / 100. * w;
             let cy = star.y / 100. * h;
-            let core = star.size / 2.;
-            let blur = star.opacity * 2.;
+            // Холст вдвое меньше окна: CSS-размеры (точка 1px + spread) делим на два.
+            let core = (0.5 + star.size / 2.) / 2.;
+            let blur = star.opacity / 2.;
             let reach = core + blur * 2. + 1.;
             for dy in -(reach.ceil() as i32)..=(reach.ceil() as i32) {
                 for dx in -(reach.ceil() as i32)..=(reach.ceil() as i32) {

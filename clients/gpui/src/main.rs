@@ -16,6 +16,7 @@ mod mc_animation;
 mod mc_bb;
 mod mc_model;
 mod motion;
+mod platform;
 mod profile;
 mod render_dump;
 mod raster;

@@ -138,7 +138,7 @@ impl HomeView {
             );
             telegram = match self.state.account.tg_link.clone() {
                 Some((code, link)) => telegram
-                    .child(ui::field(format!("/start {code}"), false).font_family("Menlo"))
+                    .child(ui::field(format!("/start {code}"), false).font_family(crate::platform::MONO))
                     .child(div().flex().child(
                         ui::button("open-telegram", "Открыть Telegram", true).on_click(move |_, _, cx| cx.open_url(&link)),
                     )),

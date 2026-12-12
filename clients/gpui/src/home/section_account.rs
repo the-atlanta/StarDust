@@ -25,7 +25,7 @@ impl HomeView {
             .gap(px(10.))
             .child(ui::heading("Расположение данных"))
             .child(ui::caption("Игра, скачанная Java, кеш и настройки. Перенос копирует все файлы и работает между дисками."))
-            .child(ui::caption(data_dir).font_family("Menlo"))
+            .child(ui::caption(data_dir).font_family(crate::platform::MONO))
             .child(ui::button("change-dir", "Изменить папку", false).h(px(33.)));
         let info = ui::panel()
             .child(ui::info_row("Режим", "Установленный"))

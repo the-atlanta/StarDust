@@ -29,7 +29,18 @@ impl HomeView {
                 cx.notify();
             }))
         };
-        vec![
+        // Переключение на нативный дизайн есть только на macOS.
+        let design = cfg!(target_os = "macos").then(|| {
+            group("Дизайн")
+                .child(ui::caption("Ядро безопасно остановит этот лаунчер и откроет новый дизайн (macOS). Игра и загрузки не затрагиваются."))
+                .child(switch_button("switch-native-design", "Переключить на новый дизайн", false, cx))
+                .when(unsafe_switch, |g| {
+                    g.child(ui::caption("Сейчас переключение небезопасно: идёт игра или операция."))
+                        .child(switch_button("switch-native-design-force", "Принудительно переключить", true, cx))
+                })
+                .into_any_element()
+        });
+        let mut rows = vec![
             group("Тема")
                 .child(ui::segmented("theme", &["Классическая", "AMOLED"], self.prefs.theme, theme_pick))
                 .child(ui::caption("AMOLED — строгий монохром: однотонные серые фоны и чистый чёрный."))
@@ -51,15 +62,9 @@ impl HomeView {
                     cx.notify();
                 }))
                 .into_any_element(),
-            group("Дизайн")
-                .child(ui::caption("Ядро безопасно остановит этот лаунчер и откроет новый дизайн (macOS). Игра и загрузки не затрагиваются."))
-                .child(switch_button("switch-native-design", "Переключить на новый дизайн", false, cx))
-                .when(unsafe_switch, |g| {
-                    g.child(ui::caption("Сейчас переключение небезопасно: идёт игра или операция."))
-                        .child(switch_button("switch-native-design-force", "Принудительно переключить", true, cx))
-                })
-                .into_any_element(),
-        ]
+        ];
+        rows.extend(design);
+        rows
     }
 
     pub(crate) fn logs_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

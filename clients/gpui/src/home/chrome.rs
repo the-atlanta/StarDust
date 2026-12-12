@@ -5,6 +5,12 @@ impl HomeView {
     /// высотой 38px (`.app--macos .app__content`), traffic lights - системные.
     /// Поэтому рисуем только затемнение `rgba(6,8,16,.8)` и центрированный
     /// заголовок, оставляя 78px слева под кнопки системы.
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn titlebar(&self) -> impl IntoElement {
+        super::titlebar::titlebar()
+    }
+
+    #[cfg(target_os = "macos")]
     pub(crate) fn titlebar(&self) -> impl IntoElement {
         div()
             .h(px(38.))
@@ -108,7 +114,7 @@ impl HomeView {
                     .overflow_hidden()
                     .bg(theme::glass_strong())
                     .shadow(vec![theme::glow_shadow(theme::accent_alpha(0.6), 6., 20., -6.)])
-                    .child(img(self.avatar.clone()).w_full().h_full()),
+                    .child(img(self.avatar.clone()).w_full().h_full().rounded(px(theme::RADIUS_SM))),
             )
             .child(
                 div()
@@ -130,7 +136,7 @@ impl HomeView {
                     )
                     .child(
                         div()
-                            .font_family("Menlo")
+                            .font_family(crate::platform::MONO)
                             .text_size(px(12.))
                             .line_height(px(15.))
                             .text_color(theme::muted())

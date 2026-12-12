@@ -58,13 +58,7 @@ fn entry(line: &LogLine) -> LogEntry {
     }
 }
 
-/// Локальные (час, минута) через системный `localtime_r`.
+/// Локальные (час, минута).
 fn local_time(epoch: i64) -> (i32, i32) {
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    let time = epoch as libc::time_t;
-    // SAFETY: tm - валидная локальная структура, localtime_r потокобезопасен.
-    if unsafe { libc::localtime_r(&time, &mut tm) }.is_null() {
-        return (0, 0);
-    }
-    (tm.tm_hour, tm.tm_min)
+    crate::platform::local_tm(epoch).map_or((0, 0), |tm| (tm.tm_hour, tm.tm_min))
 }

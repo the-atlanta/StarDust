@@ -20,7 +20,7 @@ impl HomeView {
             Some(post) => (post.title.clone(), plain(&post.markdown)),
             None => ("Все новости сервера".into(), "События, обновления и объявления".into()),
         };
-        let line = |text: String| div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(text);
+        let line = |text: String| div().w_full().min_w(px(0.)).overflow_hidden().whitespace_nowrap().text_ellipsis().child(text);
         div()
             .id("news-banner")
             .track_focus(&self.focus_news)
@@ -173,16 +173,16 @@ pub(crate) fn plain(markdown: &str) -> String {
     out.replace("**", "").replace("__", "").replace('`', "").replace('#', "").replace('\n', " ").trim().to_string()
 }
 
-/// RFC 3339 -> «24 июля, 04:35» по местному времени, как `toLocaleString`.
-pub(crate) fn ru_date(value: &str) -> String {
+/// RFC 3339 -> разобранное местное время.
+pub(crate) fn local_date(value: &str) -> Option<libc::tm> {
     let part = |from: usize, to: usize| value.get(from..to).and_then(|v| v.parse::<i32>().ok());
     let (Some(year), Some(month), Some(day), Some(hour), Some(minute)) =
         (part(0, 4), part(5, 7), part(8, 10), part(11, 13), part(14, 16))
     else {
-        return value.to_string();
+        return None;
     };
     // SAFETY: tm заполняется целиком нулями и нужными полями; обе функции потокобезопасны.
-    let local = unsafe {
+    let parsed = unsafe {
         let mut utc: libc::tm = std::mem::zeroed();
         (utc.tm_year, utc.tm_mon, utc.tm_mday) = (year - 1900, month - 1, day);
         (utc.tm_hour, utc.tm_min) = (hour, minute);
@@ -193,10 +193,16 @@ pub(crate) fn ru_date(value: &str) -> String {
             let m: i64 = tail.get(at + 4..at + 6)?.parse().ok()?;
             Some(sign * (h * 3600 + m * 60))
         });
-        let epoch = libc::timegm(&mut utc) - offset.unwrap_or(0) as libc::time_t;
-        let mut local: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&epoch, &mut local);
-        local
+        let epoch = crate::platform::utc_epoch(&mut utc) - offset.unwrap_or(0);
+        crate::platform::local_tm(epoch)
+    };
+    parsed
+}
+
+/// RFC 3339 -> «24 июля, 04:35» по местному времени, как `toLocaleString`.
+pub(crate) fn ru_date(value: &str) -> String {
+    let Some(local) = local_date(value) else {
+        return value.to_string();
     };
     const MONTHS: [&str; 12] = ["янв.", "февр.", "марта", "апр.", "мая", "июня", "июля", "авг.", "сент.", "окт.", "нояб.", "дек."];
     let name = MONTHS[local.tm_mon.clamp(0, 11) as usize];

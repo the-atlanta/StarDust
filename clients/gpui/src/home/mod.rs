@@ -162,6 +162,8 @@ pub struct HomeView {
 
 pub(crate) mod account;
 pub(crate) mod transition;
+#[cfg(not(target_os = "macos"))]
+mod titlebar;
 pub(crate) mod onboarding;
 pub(crate) mod accent_picker;
 pub(crate) mod dialog_parts;

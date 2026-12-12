@@ -12,12 +12,21 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
-wgpu = { version = "30", default-features = false, features = ["metal", "wgsl", "std"] }
 pollster = "0.4"
 tonic = "0.14.9"
 tonic-prost = "0.14.9"
 prost = "0.14.6"
 tokio = { version = "1", features = ["rt", "net", "time", "macros", "sync"] }
+
+# Бэкенд GPU у каждой платформы свой: без него wgpu паникует на старте.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["metal", "wgsl", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["dx12", "wgsl", "std"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["vulkan", "wgsl", "std"] }
 
 [build-dependencies]
 tonic-prost-build = "0.14.9"

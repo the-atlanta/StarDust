@@ -94,7 +94,7 @@ impl HomeView {
                 .child(
                     div()
                         .text_size(px(16.))
-                        .line_height(px(18.))
+                        .line_height(px(21.))
                         .text_color(theme::muted())
                         .child(greeting.1),
                 ),

@@ -36,9 +36,13 @@ impl Profile {
             username,
             short_id: user.map(|u| short_id(&u.profile_id)).unwrap_or_else(|| DASH.into()),
             authenticated: user.is_some(),
-            playtime_label: state.playtime_seconds.map(format_playtime).unwrap_or_else(|| DASH.into()),
-            // Ядро пока не отдаёт время последнего захода.
-            last_join_label: DASH.into(),
+            playtime_label: state.account.playtime_secs.or(state.playtime_seconds).map(format_playtime).unwrap_or_else(|| DASH.into()),
+            last_join_label: state
+                .account
+                .last_joined_at
+                .as_deref()
+                .and_then(crate::home::news::local_date)
+                .map_or_else(|| DASH.into(), |t| format!("{:02}.{:02} {:02}:{:02}", t.tm_mday, t.tm_mon + 1, t.tm_hour, t.tm_min)),
             build_caption: if manifest.is_some() {
                 build_caption(&minecraft, &loader_kind, "")
             } else {

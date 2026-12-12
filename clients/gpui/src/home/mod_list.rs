@@ -56,10 +56,9 @@ impl HomeView {
         let on = optional.iter().filter(|m| m.enabled).count();
         let rows = visible.iter().enumerate().map(|(index, found)| {
             let (id, enabled) = (found.id.clone(), found.enabled);
-            let title = if found.version.is_empty() {
-                found.name.clone()
-            } else {
-                format!("{} · {}", found.name, found.version)
+            let title = match found.size_bytes {
+                Some(size) => format!("{} · {}", found.name, format_size(size)),
+                None => found.name.clone(),
             };
             div()
                 .id(("mod", index))
@@ -67,6 +66,7 @@ impl HomeView {
                 .flex_shrink_0()
                 .items_center()
                 .justify_between()
+                .gap(px(16.))
                 .py(px(6.))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, _| {
@@ -74,6 +74,8 @@ impl HomeView {
                 }))
                 .child(
                     div()
+                        .flex_1()
+                        .min_w(px(0.))
                         .flex()
                         .flex_col()
                         .gap(px(2.))
@@ -85,6 +87,7 @@ impl HomeView {
         div()
             .id("mod-list")
             .flex_1()
+            .min_w(px(0.))
             .min_h(px(0.))
             .overflow_y_scroll()
             .flex()
@@ -96,7 +99,7 @@ impl HomeView {
             .child(div().h(px(1.)).bg(theme::glass_border()))
             .child(div().flex().justify_between().child(ui::heading("Моды"))
                 .child(ui::caption(format!("включено {on} из {}", optional.len()))))
-            .child(div().w(px(260.)).child(self.mod_search.clone()))
+            .child(div().w_full().child(self.mod_search.clone()))
             .children(rows)
             .when(visible.is_empty(), |list| {
                 list.child(ui::caption(format!("По запросу «{}» ничего нет.", self.mod_search.read(cx).text().trim())))
@@ -162,6 +165,7 @@ impl HomeView {
         div()
             .id("pack-list")
             .flex_1()
+            .min_w(px(0.))
             .min_h(px(0.))
             .overflow_y_scroll()
             .flex()
@@ -173,7 +177,7 @@ impl HomeView {
             .child(div().h(px(1.)).bg(theme::glass_border()))
             .child(div().flex().justify_between().child(ui::heading(if folder == "shaderpacks" { "Шейдеры" } else { "Ресурспаки" }))
                 .child(ui::caption(format!("файлов: {}", present.len()))))
-            .child(div().w(px(260.)).child(self.pack_search.clone()))
+            .child(div().w_full().child(self.pack_search.clone()))
             .children(rows)
             .when(visible.is_empty(), |list| {
                 list.child(ui::caption(format!("По фильтру «{}» ничего нет.", self.pack_search.read(cx).text().trim())))
@@ -194,6 +198,7 @@ impl HomeView {
         div()
             .id("crash-list")
             .flex_1()
+            .min_w(px(0.))
             .min_h(px(0.))
             .overflow_y_scroll()
             .flex()
@@ -252,12 +257,8 @@ fn crash_date(ms: i64) -> String {
     if ms <= 0 {
         return String::new();
     }
-    // SAFETY: localtime_r пишет в локальный tm.
-    let t = unsafe {
-        let secs = (ms / 1000) as libc::time_t;
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&secs, &mut tm);
-        tm
+    let Some(t) = crate::platform::local_tm(ms / 1000) else {
+        return String::new();
     };
     format!("{:02}.{:02} {:02}:{:02}", t.tm_mday, t.tm_mon + 1, t.tm_hour, t.tm_min)
 }

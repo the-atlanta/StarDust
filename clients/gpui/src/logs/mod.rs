@@ -131,7 +131,7 @@ pub fn mono_font() -> &'static str {
     if cfg!(target_os = "windows") {
         "Consolas"
     } else if cfg!(target_os = "macos") {
-        "Menlo"
+        crate::platform::MONO
     } else {
         "monospace"
     }
