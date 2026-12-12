@@ -120,18 +120,18 @@ impl HomeView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
                     .min_w(px(0.))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(6.))
+                            .line_height(px(18.))
                             .child(super::nick::styled_nick(
                                 &self.profile.username,
                                 self.state.account.badge_by(self.state.account.badge),
                                 self.state.account.gradient_by(self.state.account.gradient),
-                                17.,
+                                15.,
                             ))
                     )
                     .child(

@@ -37,7 +37,7 @@ pub(crate) fn idle_timeout() -> Duration {
 pub(crate) fn card_title(title: &'static str) -> impl IntoElement {
     div()
         .text_size(px(10.))
-        .line_height(px(13.))
+        .line_height(px(14.))
         .font_weight(FontWeight::BOLD)
         .text_color(theme::text_alpha(0.4))
         .mb(px(2.))
@@ -66,7 +66,7 @@ pub(crate) fn status_value(value: &'static str, online: Option<bool>) -> impl In
 pub(crate) fn stat_label(label: &'static str) -> impl IntoElement {
     div()
         .text_size(px(11.))
-        .line_height(px(14.))
+        .line_height(px(15.))
         .text_color(theme::text_alpha(0.5))
         .child(label)
 }
@@ -94,7 +94,9 @@ pub(crate) fn fade_in<E: IntoElement + Styled + 'static>(
     let delay = delay_ms as f32 / total as f32;
     el.with_animation(
         id,
-        Animation::new(Duration::from_millis(total)),
+        // В сравнении с оригиналом появление мгновенное: снимок не должен
+        // попадать в середину проявления.
+        Animation::new(Duration::from_millis(if super::fixture::enabled() { 1 } else { total })),
         move |el, delta| {
             let local = ((delta - delay) / (1. - delay)).clamp(0., 1.);
             el.opacity(ease_out_quint()(local))

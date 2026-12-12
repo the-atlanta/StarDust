@@ -46,7 +46,18 @@ impl HomeView {
         };
         let optional: Vec<_> = mods.iter().filter(|m| m.optional).collect();
         if optional.is_empty() {
-            return body_note("В активной сборке нет дополнительных модов для настройки.");
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .px(px(12.))
+                .gap(px(10.))
+                .child(body_note("В активной сборке нет дополнительных модов для настройки."))
+                .child(ui::button("mods-refresh", "Обновить", false).h(px(36.)).on_click(cx.listener(|this, _, _, cx| {
+                    this.core.send(Command::Refresh);
+                    cx.notify();
+                })))
+                .into_any_element();
         }
         let query = self.mod_search.read(cx).text().trim().to_lowercase();
         let visible: Vec<_> = optional

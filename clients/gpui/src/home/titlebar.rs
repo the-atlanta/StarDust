@@ -16,7 +16,9 @@ fn button(area: WindowControlArea, id: &'static str, glyph: &'static str) -> imp
         .justify_center()
         .text_size(px(16.))
         .text_color(theme::text_alpha(0.8))
-        .hover(|style| style.bg(theme::white_alpha(0.08)))
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .hover(|style| style.bg(theme::white_alpha(0.08)).border_color(theme::glass_border()).text_color(gpui::white()))
         // Нажатие обрабатывает сама Windows по области окна.
         .window_control_area(area)
         .child(glyph)

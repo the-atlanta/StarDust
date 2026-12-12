@@ -158,6 +158,14 @@ impl HomeView {
                 frame
             }
         };
+        // Сравнение с оригиналом: поза покоя и без тиков, иначе кадры не повторяются.
+        if super::fixture::enabled() {
+            return div()
+                .w(px(skin_backend::VIEW_W))
+                .h(px(skin_backend::VIEW_H))
+                .child(skin_backend::image_element(self.first_frame.clone()))
+                .into_any_element();
+        }
         let content: AnyElement = skin_backend::image_element(frame).into_any_element();
 
         let viewer = div()

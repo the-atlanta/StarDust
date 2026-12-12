@@ -20,7 +20,7 @@ impl HomeView {
             Some(post) => (post.title.clone(), plain(&post.markdown)),
             None => ("Все новости сервера".into(), "События, обновления и объявления".into()),
         };
-        let line = |text: String| div().w_full().min_w(px(0.)).overflow_hidden().whitespace_nowrap().text_ellipsis().child(text);
+        let line = |text: String| div().w_full().overflow_hidden().whitespace_nowrap().text_ellipsis().child(text);
         div()
             .id("news-banner")
             .track_focus(&self.focus_news)
@@ -150,8 +150,8 @@ fn post_card(seed: usize, post: &Post) -> AnyElement {
                 )
                 .child(date),
         )
-        .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(theme::text()).child(post.title.clone()))
-        .child(div().text_color(theme::text_alpha(0.9)).flex().flex_col().children(super::markdown::blocks(&post.markdown, seed)))
+        .child(div().text_size(px(22.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(theme::text()).child(post.title.clone()))
+        .child(div().text_size(px(14.)).line_height(px(23.)).text_color(theme::text_alpha(0.9)).flex().flex_col().children(super::markdown::blocks(&post.markdown, seed)))
         .into_any_element()
 }
 
@@ -199,12 +199,12 @@ pub(crate) fn local_date(value: &str) -> Option<libc::tm> {
     parsed
 }
 
-/// RFC 3339 -> «24 июля, 04:35» по местному времени, как `toLocaleString`.
+/// RFC 3339 -> «24 июл., 04:35» по местному времени, как `toLocaleString`.
 pub(crate) fn ru_date(value: &str) -> String {
     let Some(local) = local_date(value) else {
         return value.to_string();
     };
-    const MONTHS: [&str; 12] = ["янв.", "февр.", "марта", "апр.", "мая", "июня", "июля", "авг.", "сент.", "окт.", "нояб.", "дек."];
+    const MONTHS: [&str; 12] = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."];
     let name = MONTHS[local.tm_mon.clamp(0, 11) as usize];
     format!("{} {name}, {:02}:{:02}", local.tm_mday, local.tm_hour, local.tm_min)
 }

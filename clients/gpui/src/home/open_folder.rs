@@ -4,6 +4,9 @@
 /// Открыть каталог системным обработчиком; ошибки молча игнорируем —
 /// кнопка не должна ломать экран, если ОС отказала.
 pub(crate) fn open_folder(path: &str) {
+    if super::fixture::enabled() {
+        return;
+    }
     if !std::path::Path::new(path).is_dir() {
         return;
     }

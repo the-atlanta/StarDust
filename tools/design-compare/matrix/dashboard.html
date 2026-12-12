@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Охота на пиксели</title>
+<style>
+  /* Слева большой кадр с номерами, справа три крупные лупы. Больше ничего. */
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #0b0c14; color: #e9ecfa; font: 17px/1.3 system-ui, sans-serif; height: 100vh;
+         display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1.9fr) minmax(0, 1fr); gap: 12px; padding: 12px; overflow: hidden }
+  header { grid-column: 1 / -1; display: flex; gap: 8px; align-items: stretch }
+  #parity { font-size: 54px; font-weight: 900; line-height: 1; color: #a78bfa; padding-right: 14px; align-self: center }
+  .chip { flex: 1; min-width: 0; background: #141726; border: 2px solid #262a42; border-radius: 10px; padding: 4px 10px; color: #8b90ad; font-size: 14px; white-space: nowrap; overflow: hidden }
+  .chip b { display: block; font-size: 26px }
+  .chip.on { border-color: #a78bfa; background: #211c3d; color: #fff }
+  main { display: flex; flex-direction: column; gap: 6px; min-height: 0 }
+  #who { font-size: 28px; font-weight: 800 }
+  #who i { font-style: normal; font-weight: 400; color: #8b90ad; font-size: 16px; margin-left: 12px }
+  .key { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin: 0 5px 0 16px }
+  .cap { color: #8b90ad; font-size: 15px }
+  #view { flex: 1; min-height: 0; width: 100% }
+  #meta { display: flex; flex-wrap: wrap; gap: 6px 22px; color: #8b90ad; font-size: 15px }
+  #meta b { color: #e9ecfa; font-size: 19px }
+  /* Восемь луп на странице, страницы листаются сами. */
+  #loupes { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 0 }
+  .loupe { display: flex; flex-direction: column; gap: 4px; min-height: 0; background: #141726; border: 2px solid #ff4fd8; border-radius: 12px; padding: 8px }
+  .loupe b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .loupe b em { font-style: normal; color: #fde047 }
+  .loupe .cap { font-size: 12px }
+  .pair { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  .pair figure { display: flex; flex-direction: column; min-height: 0 }
+  .pair svg { flex: 1; min-height: 0; width: 100%; background: #0b0c14; border-radius: 6px }
+  #next { position: fixed; left: 0; bottom: 0; height: 5px; background: #a78bfa }
+  @media (max-width: 900px) {
+    body { height: auto; overflow: auto; grid-template: none / 1fr }
+    header { flex-wrap: wrap } .chip { flex: 0 0 23% }
+    #view { aspect-ratio: 11 / 7; flex: none }
+    .pair svg { aspect-ratio: 16 / 9; flex: none }
+  }
+</style>
+<header><div id="parity">…</div></header>
+<main>
+  <div id="who"></div>
+  <div id="meta"></div>
+  <div class="cap"><span class="key" style="background:#f44;margin-left:0"></span>только у оригинала<span class="key" style="background:#3dd"></span>только у GPUI<span class="key" style="background:#ddd"></span>совпадает</div>
+  <svg id="view" preserveAspectRatio="xMidYMin meet"></svg>
+</main>
+<div id="loupes"></div>
+<div id="next"></div>
+<script>
+const SCREENS = { main: "Главный", players: "Игроки", news: "Новости", build: "Сборка", settings: "Игра",
+  "settings-interface": "Интерфейс", "settings-account": "Аккаунт", "settings-about": "О лаунчере" };
+const SIZES = { 1100: 700, 1000: 640, 1400: 900 };
+const BLOCKS = { account: "Аккаунт в шапке", btn: "Кнопка", H2: "Заголовок", muted: "Серая подпись", hero__skin: "Колонка со скином",
+  "hero__launch-card": "Правая колонка", hero__card: "Приветствие", "hero__news-banner": "Плашка новостей", "hero__info-row": "Ряд карточек",
+  "hero__card-actions": "Значки карточки", "hero__icon-btn": "Значок карточки", "settings__nav-item": "Пункт меню", "window-btn": "Кнопка окна",
+  field: "Поле «Память»", "advanced-card": "Карточка Java", "java-provider": "Плитка Java", "toggle-row": "Переключатель", switch: "Переключатель",
+  "segmented__opt": "Вариант выбора", "news-post": "Новость", "account-form": "Форма аккаунта", "info-card": "Карточка сведений",
+  "info-card__row": "Строка сведений", "update-card": "Обновления", "data-directory-card": "Папка данных", P: "Текст" };
+/* ?hold=секунд на экран */
+const query = new URLSearchParams(location.search);
+const HOLD = Number(query.get("hold") ?? 3.5) * 1000;
+const names = Object.keys(SCREENS).flatMap((s) => [1100, 1000, 1400].map((w) => `${s}-${w}`));
+const $ = (id) => document.getElementById(id);
+let data = null, at = 0, since = Date.now();
+
+/* Идёт прогон: показываем ту пару, что проверяется сейчас; иначе листаем отчёт. */
+const running = () => data?.live && Date.now() - data.live.at < 20000;
+const KINDS = { none: "состояния", scroll: "прокрутка", hover: "наведение", down: "нажатие", click: "клики", spin: "вращение" };
+const clock = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+function meta() {
+  const left = data.total && Number(data.rate) ? Math.max(0, Math.round((data.total - data.count) / data.rate)) : null;
+  const items = [["проверено пар", data.count.toLocaleString("ru") + (data.total ? " из " + data.total.toLocaleString("ru") : "")], ["пар в секунду", data.rate],
+    ["идёт", clock(data.elapsed)], ["осталось", left === null || !running() ? "—" : clock(left)], ["сбоев", data.failed],
+    ...Object.entries(data.kinds || {}).map(([k, v]) => [KINDS[k], `${v.count.toLocaleString("ru")} · ${v.parity.toFixed(1)}%`])];
+  $("meta").innerHTML = items.map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("");
+}
+
+function words(r) {
+  if (r.missing) return "нет или другое";
+  const parts = [];
+  if (r.dy) parts.push(`${r.dy < 0 ? "выше" : "ниже"} на ${Math.abs(r.dy)}`);
+  if (r.dx) parts.push(`${r.dx < 0 ? "левее" : "правее"} на ${Math.abs(r.dx)}`);
+  return parts.join(", ") + " px";
+}
+
+const current = () => {
+  if (running()) return { name: "live", screen: data.live.screen, width: data.live.size[0], height: data.live.size[1] };
+  const name = names[at];
+  const cut = name.lastIndexOf("-");
+  return { name, screen: name.slice(0, cut), width: Number(name.slice(cut + 1)) };
+};
+
+const PER_PAGE = 8;
+let page = 0, pages = 1;
+const cache = new Map();
+/* Наложение для живой пары: совпадающее тусклое, различия красным и голубым поверх. */
+function paint(a, b, width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const c = canvas.getContext("2d"), out = c.createImageData(width, height), d = out.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const old = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2], now = 0.3 * b[i] + 0.59 * b[i + 1] + 0.11 * b[i + 2];
+    const differs = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 24;
+    const gray = Math.min(110, (old + now) / 4);
+    const [r, g, bl] = !differs ? [gray, gray, gray] : old >= now ? [255, 40, 40] : [0, 235, 255];
+    d[i] = r; d[i + 1] = g; d[i + 2] = bl; d[i + 3] = 255;
+  }
+  c.putImageData(out, 0, 0);
+  return canvas.toDataURL();
+}
+const src = (name, kind) => name === "live" ? `/img/live/${kind}.png?t=${data.live.at}` : `/img/pairs/${name}-${kind}.png?v=${data.version}`;
+const load = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+
+/* Все места, где кадры отличаются: плитки 8 px с заметной разницей, склеенные с соседями. */
+async function regions(name, width, height) {
+  const key = name === "live" ? `live ${data.live.at}` : `${name}?v=${data.version}`;
+  if (cache.has(key)) return cache.get(key);
+  if (name === "live") cache.delete("overlay");
+  const pixels = async (kind) => {
+    const canvas = new OffscreenCanvas(width, height), c = canvas.getContext("2d", { willReadFrequently: true });
+    c.drawImage(await load(src(name, kind)), 0, 0);
+    return c.getImageData(0, 0, width, height).data;
+  };
+  const [a, b] = await Promise.all([pixels("old"), pixels("new")]);
+  if (name === "live") cache.set("overlay", paint(a, b, width, height));
+  const T = 8, cols = Math.ceil(width / T), rows = Math.ceil(height / T), hits = new Uint16Array(cols * rows);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 40) hits[((y / T) | 0) * cols + ((x / T) | 0)]++;
+    }
+  /* Одна-две звезды в плитке - не в счёт. */
+  const hot = (i) => hits[i] >= 6;
+  const seen = new Uint8Array(cols * rows), found = [];
+  for (let start = 0; start < hits.length; start++) {
+    if (seen[start] || !hot(start)) continue;
+    let x0 = cols, y0 = rows, x1 = 0, y1 = 0, weight = 0;
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const at = stack.pop(), cx = at % cols, cy = (at / cols) | 0;
+      weight += hits[at];
+      x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = cx + dx, ny = cy + dy, n = ny * cols + nx;
+          if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[n] && hot(n)) { seen[n] = 1; stack.push(n); }
+        }
+    }
+    found.push({ x: x0 * T, y: y0 * T, w: (x1 - x0 + 1) * T, h: (y1 - y0 + 1) * T, weight });
+  }
+  found.sort((p, q) => q.weight - p.weight);
+  cache.set(key, found);
+  return found;
+}
+
+/* Что это за место: самый маленький блок оригинала со сдвигом, накрывающий его середину. */
+function caption(name, p) {
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  const row = (data.offsets[name] || []).filter((r) => cx >= r.x - 8 && cx <= r.x + r.w + 8 && cy >= r.y - 8 && cy <= r.y + r.h + 8).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+  return row ? `${BLOCKS[row.cls] || row.cls}: <em>${words(row)}</em>` : "<em>выглядит иначе</em>";
+}
+
+async function frame() {
+  if (!data) return;
+  const { name, screen, width, height = SIZES[width] } = current();
+  const key = `${name}?v=${data.version}#${page} ${name === "live" ? data.live.at : ""}`;
+  if ($("view").dataset.key === key) return;
+  $("view").dataset.key = key;
+  const found = await regions(name, width, height).catch(() => []);
+  if ($("view").dataset.key !== key) return;
+  pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  if (page >= pages) page = 0;
+  const first = page * PER_PAGE, shown = found.slice(first, first + PER_PAGE);
+  const image = (kind) => `<image href="${kind === "overlay" && name === "live" ? cache.get("overlay") : src(name, kind)}" width="${width}" height="${height}"/>`;
+  /* Обведены все места; те, что сейчас в лупах, - ярко и с номерами. */
+  const marks = found.map((p, i) => {
+    const on = i >= first && i < first + PER_PAGE;
+    const x = Math.max(16, Math.min(width - 16, p.x)), y = Math.max(16, Math.min(height - 16, p.y));
+    return `<rect x="${p.x - 3}" y="${p.y - 3}" width="${p.w + 6}" height="${p.h + 6}" rx="6" fill="none" stroke="#ff4fd8" stroke-width="${on ? 2.5 : 1}"/>` +
+      (on ? `<circle cx="${x}" cy="${y}" r="9" fill="#ff4fd8"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="900" fill="#000">${i + 1}</text>` : "");
+  }).join("");
+  $("view").setAttribute("viewBox", `0 0 ${width} ${height}`);
+  $("view").innerHTML = image("overlay") + marks;
+  const zoom = (p, kind, title) => {
+    const w = Math.max(100, Math.min(p.w + 24, 300)), h = Math.max((w * 9) / 16, Math.min(p.h + 16, 170));
+    const x = Math.max(0, p.x - 12), y = Math.max(0, p.y - (h - Math.min(p.h, h)) / 2);
+    return `<figure><span class="cap">${title}</span><svg viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="xMidYMid meet">${image(kind)}</svg></figure>`;
+  };
+  $("loupes").innerHTML = shown.map((p, i) =>
+    `<div class="loupe"><b>${first + i + 1}. ${caption(name, p)}</b><div class="pair">${zoom(p, "old", "оригинал")}${zoom(p, "new", "GPUI")}</div></div>`).join("") ||
+    '<div style="color:#c6ff3d;font-size:28px">всё на месте</div>';
+  $("who").innerHTML = `${name === "live" ? "СЕЙЧАС · " : ""}${SCREENS[screen]}<i>${name === "live" ? `${KINDS[data.live.kind] || data.live.kind}${data.live.label ? " «" + data.live.label + "»" : ""} · скин ${data.live.skin || "стандартный"} · паритет ${(100 - 100 * data.live.score).toFixed(1)}% · ` : ""}${width}×${height} · отличающихся мест: ${found.length}${pages > 1 ? ` · страница ${page + 1} из ${pages}` : ""}</i>`;
+}
+
+function draw() {
+  if (!data) return;
+  const { name, screen } = current();
+  const color = (p) => (p >= 97 ? "#c6ff3d" : p >= 93 ? "#ffdd00" : "#ff5a5a");
+  const chips = Object.entries(SCREENS).map(([key, label]) => {
+    const s = data.screens[key];
+    return `<div class="chip${key === screen ? " on" : ""}" style="${s && key !== screen ? "border-color:" + color(s.parity) : ""}">${label}<b>${s ? s.parity.toFixed(1) : "—"}</b></div>`;
+  }).join("");
+  document.querySelector("header").innerHTML = `<div id="parity">${data.parity === null ? "…" : data.parity.toFixed(2)}%</div>${chips}`;
+  meta();
+  if (running()) { page = 0; }
+  frame();
+}
+
+setInterval(() => {
+  const spent = Date.now() - since;
+  if (running()) { $("next").style.width = "0"; return; }
+  if (spent >= HOLD) {
+    since = Date.now();
+    if (++page >= pages) {
+      page = 0;
+      pages = 1;
+      at = (at + 1) % names.length;
+      draw();
+    } else frame();
+  }
+  $("next").style.width = (100 * Math.min(spent, HOLD)) / HOLD + "%";
+}, 100);
+
+async function tick() {
+  try { data = await (await fetch("/data")).json(); draw(); } catch { /* прогон закрыт */ }
+  setTimeout(tick, 2000);
+}
+tick();
+</script>
+</html>

@@ -57,6 +57,8 @@ pub enum Command {
     /// этот лаунчер и detached запустит нативный macOS-вариант.
     SwitchDesign { force: bool },
     Account(profile::AccountAction),
+    /// Перечитать из ядра медленные данные: моды, список Java и прочее.
+    Refresh,
 }
 
 #[derive(Default)]
@@ -116,7 +118,13 @@ pub struct CoreLink {
 impl CoreLink {
     pub fn start() -> Self {
         let shared = Arc::new(Shared::default());
-        let commands = worker::spawn(shared.clone(), core_address());
+        // В режиме фикстуры ядра нет: команды принимаются и никуда не уходят.
+        let commands = if crate::home::fixture::enabled() {
+            crate::home::fixture::listen();
+            tokio::sync::mpsc::unbounded_channel().0
+        } else {
+            worker::spawn(shared.clone(), core_address())
+        };
         Self { shared, commands }
     }
 

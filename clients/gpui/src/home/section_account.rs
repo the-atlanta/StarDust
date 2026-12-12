@@ -5,7 +5,18 @@ use super::ui;
 
 impl HomeView {
     pub(crate) fn about_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let data_dir = crate::skin::cache_dir().parent().map(|p| p.display().to_string()).unwrap_or_default();
+        let data_dir = self.state.data_dir.clone().unwrap_or_else(|| {
+            crate::skin::cache_dir().parent().map(|p| p.display().to_string()).unwrap_or_default()
+        });
+        // В сравнении с оригиналом - те же значения, что отдаёт его подмена.
+        let exe_dir = if super::fixture::enabled() {
+            "C:\\app".into()
+        } else {
+            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default()
+        };
+        let exe_dir: std::path::PathBuf = exe_dir;
+        let portable = if exe_dir.join("portable.txt").exists() { "найден" } else { "не найден" };
+        let version = if super::fixture::enabled() { "1.0.49".to_string() } else { crate::env_gate::build_version_label() };
         let updates = ui::panel()
             .gap(px(12.))
             .child(
@@ -29,8 +40,12 @@ impl HomeView {
             .child(ui::button("change-dir", "Изменить папку", false).h(px(33.)));
         let info = ui::panel()
             .child(ui::info_row("Режим", "Установленный"))
-            .child(ui::info_row("Версия", crate::env_gate::build_version_label()))
-            .child(ui::info_row("UI", format!("GPUI {}", env!("STARDUST_DEP_GPUI"))));
+            .child(ui::info_row("Папка exe", exe_dir.display().to_string()))
+            .child(ui::info_row("portable.txt", portable))
+            .child(ui::info_row("Версия", version))
+            .when(crate::env_gate::developer_details_visible(self.developer_mode), |d| {
+                d.child(ui::info_row("UI", format!("GPUI {}", env!("STARDUST_DEP_GPUI"))))
+            });
         let mut out = vec![
             updates.into_any_element(),
             data.into_any_element(),

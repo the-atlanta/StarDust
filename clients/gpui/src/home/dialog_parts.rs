@@ -76,7 +76,7 @@ pub(super) fn overlay(id: &'static str, dim: Hsla, panel: AnyElement, close: Opt
         .occlude()
         .when_some(close, |d, f| d.on_click(move |_, w, cx| f(w, cx)))
         .child(panel);
-    back.with_animation(id, Animation::new(Duration::from_millis(160)), |d, t| d.opacity(t)).into_any_element()
+    back.with_animation(id, Animation::new(Duration::from_millis(if super::fixture::enabled() { 1 } else { 160 })), |d, t| d.opacity(t)).into_any_element()
 }
 
 /// `.modal`: градиент поверхности, светлая кромка, глубокая тень.

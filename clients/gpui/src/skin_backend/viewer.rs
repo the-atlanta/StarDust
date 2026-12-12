@@ -42,8 +42,7 @@ impl Viewer {
 
         // Инерция: затухание ~e^-4t, как мягкое доворачивание в оригинале.
         if !self.dragging && self.velocity.abs() > 0.5 {
-            self.yaw = (self.yaw + self.velocity * dt)
-                .clamp(BASE_YAW - YAW_RANGE, BASE_YAW + YAW_RANGE);
+            self.yaw += self.velocity * dt;
             self.velocity *= (-dt * 4.).exp();
         } else if !self.dragging {
             self.velocity = 0.;
@@ -96,8 +95,8 @@ impl Viewer {
         self.drag_anchor_x = x;
         self.drag_anchor_y = y;
         let previous = self.yaw;
-        self.yaw = (self.yaw - dx * ROTATE_SCALE_DEG)
-            .clamp(BASE_YAW - YAW_RANGE, BASE_YAW + YAW_RANGE);
+        // Угол свободный, как у OrbitControls оригинала (решение владелицы).
+        self.yaw -= dx * ROTATE_SCALE_DEG;
         // OrbitControls clamps phi в [minPolarAngle 10°, maxPolarAngle 170°].
         self.phi = (self.phi - dy * ROTATE_SCALE_DEG).clamp(10., 170.);
         self.velocity = (self.yaw - previous) / 0.016;

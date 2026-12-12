@@ -28,5 +28,9 @@ wgpu = { version = "30", default-features = false, features = ["dx12", "wgsl", "
 [target.'cfg(target_os = "linux")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["vulkan", "wgsl", "std"] }
 
+[features]
+# Ввод мышью в режиме фикстуры: нужен gpui с открытым DispatchEventResult.
+fixture-input = []
+
 [build-dependencies]
 tonic-prost-build = "0.14.9"

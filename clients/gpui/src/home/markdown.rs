@@ -80,7 +80,7 @@ fn text_el(inl: Inline, id: (&'static str, usize), size: f32, bold: bool) -> Any
     } else {
         let (ranges, urls): (Vec<_>, Vec<_>) = inl.links.into_iter().unzip();
         InteractiveText::new(id, styled)
-            .on_click(ranges, move |ix, _, cx| cx.open_url(&urls[ix]))
+            .on_click(ranges, move |ix, _, cx| if !super::fixture::enabled() { cx.open_url(&urls[ix]) })
             .into_any_element()
     };
     div().text_size(px(size)).line_height(px(size * 1.65)).when(bold, |d| d.font_weight(FontWeight::BOLD)).child(body).into_any_element()

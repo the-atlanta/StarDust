@@ -17,6 +17,27 @@ pub(crate) fn first_frame(
     skin_backend::render_frame(texture, model, &skeleton, pose, cape, 2)
 }
 
+/// Тот же кадр покоя под другим углом (сравнение вращения с оригиналом).
+pub(crate) fn turned_frame(
+    texture: &SkinTexture,
+    model: SkinModel,
+    cape: Option<&skin::CapeTexture>,
+    yaw: f32,
+    pitch: f32,
+) -> Arc<RenderImage> {
+    let mut pose = skin::animation_pose(skin::AnimationKind::Show, 0., skin_backend::BASE_YAW);
+    pose.yaw = yaw;
+    pose.pitch = pitch;
+    let skeleton = crate::mc_bb::HeroSequence::new(
+        crate::mc_model::ModelVariant::from_skin_model(model),
+        1,
+    )
+    .controller
+    .skeleton
+    .clone();
+    skin_backend::render_frame(texture, model, &skeleton, pose, cape, 2)
+}
+
 impl HomeView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         // Первый кадр - из кеша прошлого скина; свежий придёт из ядра.

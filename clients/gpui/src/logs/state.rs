@@ -112,6 +112,9 @@ impl LogsView {
             std::path::PathBuf::from(path.as_ref())
         };
         let _ = expanded;
+        if crate::env_gate::var("STARDUST_GPUI_FIXTURE").is_some() {
+            return;
+        }
         #[cfg(target_os = "macos")]
         {
             let _ = std::process::Command::new("open").arg(&expanded).spawn();

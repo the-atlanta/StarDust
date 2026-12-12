@@ -102,7 +102,9 @@ impl HomeView {
 
         // `playPulse 3.2s ease-in-out infinite`: 0 12px 36px -20px
         // rgba(16,185,129,.7) ↔ 0 14px 44px -16px rgba(16,185,129,.95).
-        if paused {
+        if super::fixture::enabled() {
+            button.into_any_element()
+        } else if paused {
             button
                 .shadow(vec![theme::glow_shadow(theme::play_alpha(0.82), 13., 40., -18.)])
                 .into_any_element()

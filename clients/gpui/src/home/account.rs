@@ -107,7 +107,7 @@ impl HomeView {
     pub(crate) fn account_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let form = &self.account;
         let linked = self.state.telegram_linked;
-        let block = |title: &'static str| div().flex().flex_col().flex_shrink_0().gap(px(10.)).child(ui::heading(title));
+        let block = |title: &'static str| div().flex().flex_col().flex_shrink_0().gap(px(10.)).child(ui::heading(title).line_height(px(19.)));
         let button = |id: &'static str, label: &'static str, section: Section, cx: &mut Context<Self>| {
             div().flex().child(
                 ui::button(id, label, true).on_click(cx.listener(move |this, _, _, cx| this.account_submit(section, cx))),
@@ -115,13 +115,16 @@ impl HomeView {
         };
         let uuid = Some(self.state.account.uuid.clone()).filter(|u| !u.is_empty());
         let role = self.state.account.is_admin.map(|admin| if admin { "Администратор" } else { "Игрок" });
+        // `.info-card`: отступ 16, промежуток 12, строки 17/17/19/19.
         let info = ui::panel()
-            .child(ui::info_row("Ник", self.profile.username.clone()))
-            .child(ui::info_row("UUID", uuid.unwrap_or_else(|| self.profile.short_id.clone())))
-            .child(chip_row("Роль", role.unwrap_or(crate::profile::DASH), ui::accent_fill(), theme::text_on_gold().into()))
+            .py(px(16.))
+            .gap(px(12.))
+            .child(ui::info_row("Ник", self.profile.username.clone()).h(px(17.)))
+            .child(ui::info_row("UUID", uuid.unwrap_or_else(|| self.profile.short_id.clone())).h(px(17.)))
+            .child(chip_row("Роль", role.unwrap_or(crate::profile::DASH), ui::accent_fill(), theme::text_on_gold().into()).h(px(19.)))
             .child(match linked {
-                Some(true) => chip_row("Telegram 2FA", "привязан", gpui::rgba(0x2ea043e6).into(), theme::text().into()),
-                Some(false) => chip_row("Telegram 2FA", "не привязан", theme::white_alpha(0.16).into(), theme::text().into()),
+                Some(true) => chip_row("Telegram 2FA", "привязан", gpui::rgba(0x2ea043e6).into(), theme::text().into()).h(px(19.)),
+                Some(false) => chip_row("Telegram 2FA", "не привязан", theme::white_alpha(0.16).into(), theme::text().into()).h(px(19.)),
                 None => ui::info_row("Telegram 2FA", crate::profile::DASH),
             });
 
@@ -140,18 +143,13 @@ impl HomeView {
                 Some((code, link)) => telegram
                     .child(ui::field(format!("/start {code}"), false).font_family(crate::platform::MONO))
                     .child(div().flex().child(
-                        ui::button("open-telegram", "Открыть Telegram", true).on_click(move |_, _, cx| cx.open_url(&link)),
+                        ui::button("open-telegram", "Открыть Telegram", true).on_click(move |_, _, cx| if !super::fixture::enabled() { cx.open_url(&link) }),
                     )),
                 None => telegram.child(button("link-telegram", "Привязать Telegram", Section::Telegram, cx)),
             };
         }
 
-        let danger = |id: &'static str, label: &'static str| {
-            ui::button(id, label, false)
-                .text_color(theme::danger())
-                .border_color(gpui::rgba(0xff7a8a66))
-                .bg(gpui::rgba(0xff7a8a1f))
-        };
+        let danger = |id: &'static str, label: &'static str| ui::danger_button(id, label);
         let mut delete = block("Удалить аккаунт")
             .child(ui::caption("Аккаунт и все связанные данные будут удалены безвозвратно.").text_size(px(15.)));
         delete = if form.confirming_delete {

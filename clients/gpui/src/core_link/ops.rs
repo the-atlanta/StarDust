@@ -54,6 +54,10 @@ pub(crate) async fn run(shared: &Shared, channel: &Channel, command: Command) {
             patch_settings(shared, channel, SettingsPatch { proxy_type: Some(proxy), ..SettingsPatch::default() }).await
         }
         Command::SwitchDesign { force } => switch_design(shared, channel, force).await,
+        Command::Refresh => {
+            super::poll::slow(shared, channel).await;
+            Ok(())
+        }
     };
     if let Err(status) = result {
         let text = error_text(&status);

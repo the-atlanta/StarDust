@@ -41,6 +41,28 @@ pub(crate) fn button(id: impl Into<gpui::ElementId>, label: impl Into<SharedStri
 }
 
 /// Панель-карточка секции настроек.
+/// `.btn--danger`: под курсором заливается красным, текст белый.
+pub(crate) fn danger_button(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .px(px(18.))
+        .h(px(40.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(gpui::rgba(0xff7a8a66))
+        .bg(gpui::rgba(0xff7a8a1f))
+        .text_color(theme::danger())
+        .text_size(px(14.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::danger()).border_color(theme::danger()).text_color(gpui::white()))
+        .active(|s| s.opacity(0.85))
+        .child(label.into())
+}
+
 pub(crate) fn panel() -> Div {
     div()
         .flex()

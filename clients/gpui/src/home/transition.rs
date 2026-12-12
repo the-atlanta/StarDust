@@ -22,7 +22,7 @@ impl HomeView {
 
     pub(crate) fn screen_transition(key: usize, animated: bool, screen: AnyElement) -> AnyElement {
         let wrap = div().flex_1().min_h(px(0.)).flex().flex_col().child(screen);
-        if !animated {
+        if !animated || super::fixture::enabled() {
             return wrap.into_any_element();
         }
         wrap.with_animation(("screen", key), Animation::new(Duration::from_millis(280)).with_easing(ease_out_quint()), |d, t| d.opacity(t))

@@ -24,7 +24,7 @@ impl HomeView {
             .flex_col()
             .flex_1()
             .min_h(px(0.))
-            .child(self.page_header("Настройки", Some("Сохранено"), cx))
+            .child(self.page_header("Настройки", matches!(section, SettingsSection::Game | SettingsSection::Interface).then_some("Сохранено"), cx))
             .child(div().flex().flex_1().min_h(px(0.)).child(nav).child(body))
     }
 }

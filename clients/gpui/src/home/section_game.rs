@@ -60,7 +60,7 @@ impl HomeView {
                     .gap(px(10.))
                     .child(step("memory-minus", "−", -512, cx))
                     .child(
-                        div()
+                        self.memory_track(memory_max, cx)
                             .relative()
                             .flex_1()
                             .h(px(8.))
@@ -98,12 +98,14 @@ impl HomeView {
             .map(|(i, (key, title, note))| {
                 let on = provider == *key;
                 let key = (*key).to_string();
+                let default = key == "temurin";
                 div()
                     .id(("java", i))
                     .flex()
                     .flex_col()
+                    .justify_center()
                     .gap(px(6.))
-                    .w(px(244.))
+                    .w(px(242.))
                     .h(px(104.))
                     .p(px(14.))
                     .rounded(px(8.))
@@ -111,11 +113,15 @@ impl HomeView {
                     .border_color(if on { theme::accent() } else { gpui::rgba(0x4b527273) })
                     .when(on, |d| d.bg(theme::accent_alpha(0.18)))
                     .cursor_pointer()
+                    .hover(|s| s.border_color(theme::accent_alpha(0.45)).bg(theme::accent_alpha(0.08))
+                        .shadow(vec![theme::glow_shadow(theme::accent_alpha(0.25), 4., 16., -6.)]))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.core.send(Command::SetJavaProvider(key.clone()));
                         cx.notify();
                     }))
-                    .child(ui::heading(*title))
+                    .child(div().flex().items_center().gap(px(8.)).child(ui::heading(*title)).when(default, |d| {
+                        d.child(div().px(px(8.)).rounded_full().bg(ui::accent_fill()).text_size(px(10.)).font_weight(FontWeight::BOLD).text_color(gpui::rgb(0x1a1420)).child("по умолчанию"))
+                    }))
                     .child(ui::caption(note.replace("{java}", &major.to_string())))
                     .into_any_element()
             })
@@ -201,8 +207,19 @@ impl HomeView {
             .child(ui::heading("Java и сеть"))
             .child(ui::caption("Java и прокси обычно не нужно менять. Эти параметры полезны для диагностики запуска, корпоративных сетей и ручной настройки JVM."))
             .child(div().h(px(1.)).bg(theme::glass_border()))
-            .child(ui::heading("Java"))
-            .child(ui::caption(format!("Сборка требует Java {major}+. По умолчанию лаунчер использует скачанную Java Temurin; для Java 21 доступны также Corretto, Microsoft и Zulu.")))
+            // `.java-card__head`: текст слева, колонка кнопок справа (высотой 80).
+            .child(div().flex().gap(px(12.)).child(
+                div().flex().flex_col().flex_1().min_w(px(0.)).justify_center().gap(px(2.))
+                    .child(ui::heading("Java"))
+                    .child(ui::caption(format!("Сборка требует Java {major}+. По умолчанию лаунчер использует скачанную Java Temurin; для Java 21 доступны также Corretto, Microsoft и Zulu."))),
+            ).child(
+                div().flex().flex_col().flex_shrink_0().items_end().h(px(80.)).child(
+                    ui::button("java-refresh", "Обновить список", false).h(px(36.)).on_click(cx.listener(|this, _, _, cx| {
+                        this.core.send(Command::Refresh);
+                        cx.notify();
+                    })),
+                ),
+            ))
             .children(cve)
             .child(div().flex().flex_wrap().gap(px(10.)).children(provider_cards))
             .children(custom_path)

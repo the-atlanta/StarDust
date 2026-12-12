@@ -5,6 +5,9 @@ use crate::core_link::profile::AccountAction;
 
 impl HomeView {
     pub(crate) fn pick_skin(&mut self, cx: &mut Context<Self>) {
+        if super::fixture::enabled() {
+            return;
+        }
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: false,

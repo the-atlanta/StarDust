@@ -33,6 +33,10 @@ pub(crate) fn show_version(is_debug: bool, env_value: Option<&str>) -> bool {
 }
 
 pub(crate) fn version_visible_now() -> bool {
+    // На кадрах для сравнения строки версии быть не должно: у оригинала её нет.
+    if var("STARDUST_GPUI_FIXTURE").is_some() {
+        return false;
+    }
     show_version(
         cfg!(debug_assertions),
         std::env::var("STARDUST_SHOW_VERSION").ok().as_deref(),

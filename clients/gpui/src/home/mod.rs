@@ -164,6 +164,11 @@ pub(crate) mod account;
 pub(crate) mod transition;
 #[cfg(not(target_os = "macos"))]
 mod titlebar;
+pub(crate) mod fixture;
+// Без фичи ввода нет: кадр сразу объявляется готовым.
+#[cfg_attr(not(feature = "fixture-input"), path = "fixture_ready.rs")]
+mod fixture_input;
+mod memory_slider;
 pub(crate) mod onboarding;
 pub(crate) mod accent_picker;
 pub(crate) mod dialog_parts;

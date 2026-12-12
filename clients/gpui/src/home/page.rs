@@ -20,7 +20,7 @@ impl HomeView {
             .bg(theme::header_bg())
             .border_b_1()
             .border_color(theme::glass_border())
-            .child(ui::button("page-back", "← Назад", false).h(px(36.)).px(px(14.)).on_click(
+            .child(ui::button("page-back", "← Назад", false).h(px(36.)).px(px(15.5)).on_click(
                 cx.listener(|this, _, _, cx| this.open(Screen::Main, cx)),
             ))
             .child(div().text_size(px(18.)).font_weight(FontWeight::BOLD).text_color(theme::text()).child(title))
@@ -54,6 +54,7 @@ impl HomeView {
                     .items_center()
                     .h(px(36.))
                     .px(px(14.))
+                    .pb(px(2.))
                     .rounded(px(theme::RADIUS_SM))
                     .cursor_pointer()
                     .text_size(px(14.))
@@ -98,8 +99,9 @@ impl HomeView {
             .flex()
             .flex_col()
             .items_center()
-            .px(px(62.))
+            .pl(px(62.))
+            .pr(px(if self.settings_scroll.max_offset().height > px(0.) { 70. } else { 62. }))
             .py(px(28.))
-            .child(div().flex().flex_col().flex_shrink_0().w_full().max_w(px(796.)).gap(px(26.)).children(children))
+            .child(div().flex().flex_col().flex_shrink_0().w_full().max_w(px(1076.)).gap(px(26.)).children(children))
     }
 }

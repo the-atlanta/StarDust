@@ -9,9 +9,13 @@ impl HomeView {
     pub(crate) fn follow_core(cx: &mut Context<Self>) {
         cx.spawn(async move |weak, cx| {
             let mut seen = 0;
+            let poll = if super::fixture::enabled() { Duration::from_millis(4) } else { POLL };
             loop {
-                cx.background_executor().timer(POLL).await;
+                cx.background_executor().timer(poll).await;
                 let alive = weak.update(cx, |this, cx| {
+                    if super::fixture::pending() {
+                        cx.notify();
+                    }
                     let generation = this.core.generation();
                     if generation != seen {
                         seen = generation;

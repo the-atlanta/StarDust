@@ -86,7 +86,7 @@ impl HomeView {
                 .child(
                     div()
                         .text_size(px(25.))
-                        .line_height(px(30.))
+                        .line_height(px(33.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(theme::text())
                         .child(greeting.0),

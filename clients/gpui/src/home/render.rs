@@ -7,6 +7,7 @@ impl Render for HomeView {
 
         // Шрифт Minecraft регистрируется в фоне уже после ПЕРВОГО кадра:
         // UI успевает показаться с системным фолбэком и подменяется.
+        self.apply_fixture(window, cx);
         self.render_count += 1;
         if self.render_count == 2 && !self.fonts_requested {
             self.fonts_requested = true;
