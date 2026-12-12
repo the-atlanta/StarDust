@@ -202,6 +202,9 @@ service CoreService {
 service SettingsService {
   rpc GetSettings(Empty) returns (Settings);
   rpc UpdateSettings(SettingsPatch) returns (Settings);
+  // Вернуть настройки к значениям по умолчанию. Адрес карты и выбранный
+  // дизайн лаунчера не трогаются.
+  rpc ResetSettings(Empty) returns (Settings);
 }
 
 // Поток логов ядра/игры/инсталлятора: replay ring-buffer по cursor_seq,
@@ -445,10 +448,64 @@ message PackFileInfo {
   optional uint64 size_bytes = 4;
   // true — файл из манифеста сборки; false — только на диске.
   bool in_manifest = 5;
+  // Значок из `<файл>.icon.png` рядом с паком; пусто — значка нет.
+  bytes icon_png = 6;
 }
 
 message ListPackFilesResponse {
   repeated PackFileInfo files = 1;
+}
+
+// Шейдерпаки и ресурс-паки с Modrinth (в legacy-режиме — через Admin API).
+// kind везде "shaderpacks" | "resourcepacks".
+service PackService {
+  rpc SearchPacks(SearchPacksRequest) returns (SearchPacksResponse);
+  rpc InstallPack(InstallPackRequest) returns (InstallPackResponse);
+  rpc DeletePack(DeletePackRequest) returns (Empty);
+}
+
+message SearchPacksRequest {
+  string kind = 1;
+  // Пусто — самые скачиваемые.
+  string query = 2;
+}
+
+message PackHit {
+  string project_id = 1;
+  string title = 2;
+  string description = 3;
+  uint64 downloads = 4;
+  string icon_url = 5;
+  // Значок, скачанный ядром: клиент сам в сеть не ходит.
+  bytes icon_png = 6;
+}
+
+message SearchPacksResponse {
+  repeated PackHit hits = 1;
+}
+
+message InstallPackRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string kind = 4;
+  string project_id = 5;
+  string icon_url = 6;
+}
+
+message InstallPackResponse {
+  string file_name = 1;
+  string version_number = 2;
+  // false — подходящей под версию игры не нашлось, взята самая новая.
+  bool matches_game = 3;
+}
+
+message DeletePackRequest {
+  string server_id = 1;
+  string build_key = 2;
+  string loader = 3;
+  string kind = 4;
+  string file_name = 5;
 }
 
 message LaunchRequest {
@@ -884,6 +941,8 @@ enum LauncherVariant {
   LAUNCHER_VARIANT_UNSPECIFIED = 0;
   LAUNCHER_VARIANT_MACOS = 1;
   LAUNCHER_VARIANT_GPUI = 2;
+  // Нативный клиент Windows (WinUI 3).
+  LAUNCHER_VARIANT_WINUI = 3;
 }
 
 message LaunchLauncherRequest {

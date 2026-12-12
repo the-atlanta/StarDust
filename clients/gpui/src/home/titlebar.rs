@@ -5,7 +5,7 @@ use gpui::{WindowControlArea, InteractiveElement};
 
 use super::*;
 
-fn button(area: WindowControlArea, id: &'static str, glyph: &'static str) -> impl IntoElement {
+fn button(area: WindowControlArea, id: &'static str, glyph: impl IntoElement) -> impl IntoElement {
     div()
         .id(id)
         .w(px(32.))
@@ -14,11 +14,15 @@ fn button(area: WindowControlArea, id: &'static str, glyph: &'static str) -> imp
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(16.))
+        .text_size(px(20.))
+        .line_height(px(20.))
         .text_color(theme::text_alpha(0.8))
         .border_1()
         .border_color(gpui::transparent_black())
-        .hover(|style| style.bg(theme::white_alpha(0.08)).border_color(theme::glass_border()).text_color(gpui::white()))
+        .hover(move |style| match area {
+            WindowControlArea::Close => style.bg(gpui::rgba(0xff6b6b2e)).border_color(gpui::rgba(0xff6b6b47)),
+            _ => style.bg(theme::white_alpha(0.08)).border_color(theme::glass_border()),
+        })
         // Нажатие обрабатывает сама Windows по области окна.
         .window_control_area(area)
         .child(glyph)
@@ -53,6 +57,6 @@ pub(super) fn titlebar() -> impl IntoElement {
                         .child("StarDust Launcher"),
                 ),
         )
-        .child(button(WindowControlArea::Min, "win-min", "–"))
+        .child(button(WindowControlArea::Min, "win-min", div().w(px(11.)).h(px(2.)).rounded_full().bg(theme::text_alpha(0.8))))
         .child(button(WindowControlArea::Close, "win-close", "×"))
 }

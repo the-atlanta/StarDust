@@ -58,6 +58,11 @@ pub(crate) async fn run(shared: &Shared, channel: &Channel, command: Command) {
             super::poll::slow(shared, channel).await;
             Ok(())
         }
+        Command::ResetSettings => reset_settings(shared, channel).await,
+        Command::CheckUpdate => {
+            check_update(shared, channel).await;
+            Ok(())
+        }
     };
     if let Err(status) = result {
         let text = error_text(&status);
@@ -182,7 +187,7 @@ async fn switch_design(_shared: &Shared, channel: &Channel, force: bool) -> Resu
     let patch = |value| SettingsPatch { legacy_design: Some(value), ..SettingsPatch::default() };
     let _ = settings.update_settings(request(patch(false), 15)).await;
     let message = SwitchLauncherRequest {
-        variant: LauncherVariant::Macos as i32,
+        variant: native_variant() as i32,
         force,
     };
     let result = launcher_service_client::LauncherServiceClient::new(channel.clone())
@@ -196,6 +201,15 @@ async fn switch_design(_shared: &Shared, channel: &Channel, force: bool) -> Resu
         }
     }
     result.map(|_| ())
+}
+
+/// Нативный клиент этой системы.
+fn native_variant() -> LauncherVariant {
+    if cfg!(windows) {
+        LauncherVariant::Winui
+    } else {
+        LauncherVariant::Macos
+    }
 }
 
 /// Регистрация себя в супервизоре ядра при первом соединении: ядро
@@ -226,7 +240,13 @@ async fn patch_settings(shared: &Shared, channel: &Channel, patch: SettingsPatch
         .update_settings(request(patch, 15))
         .await?
         .into_inner();
+    apply_settings(shared, settings);
+    Ok(())
+}
+
+fn apply_settings(shared: &Shared, settings: proto::Settings) {
     shared.update(|s| {
+        s.animations = Some(settings.animations);
         s.jvm_preset = Some(settings.jvm_preset);
         s.jvm_custom_args = settings.jvm_custom_args;
         s.memory_mb_setting = settings.memory_mb;
@@ -234,7 +254,33 @@ async fn patch_settings(shared: &Shared, channel: &Channel, patch: SettingsPatch
         s.java_custom_path = settings.java_custom_path;
         s.proxy_type = Some(settings.proxy_type);
     });
+}
+
+async fn reset_settings(shared: &Shared, channel: &Channel) -> Result<(), Status> {
+    let settings = settings_service_client::SettingsServiceClient::new(channel.clone())
+        .reset_settings(request(Empty {}, 15))
+        .await?
+        .into_inner();
+    apply_settings(shared, settings);
     Ok(())
+}
+
+/// Ставить обновление отсюда не предлагаем: ядро обновляет только себя и
+/// само не перезапускается.
+async fn check_update(shared: &Shared, channel: &Channel) {
+    shared.update(|s| s.update_check = Some(UpdateCheck::Checking));
+    let answer = update_service_client::UpdateServiceClient::new(channel.clone())
+        .check_update(request(Empty {}, 30))
+        .await;
+    let result = match answer.map(|r| r.into_inner().update) {
+        Ok(Some(update)) => UpdateCheck::Available(update.version),
+        Ok(None) => UpdateCheck::Latest,
+        Err(status) if status.message().contains("update.legacy_unsupported") => {
+            UpdateCheck::Failed("сервер пока не поддерживает проверку обновлений".into())
+        }
+        Err(status) => UpdateCheck::Failed(error_text(&status)),
+    };
+    shared.update(|s| s.update_check = Some(result));
 }
 
 async fn set_animations(shared: &Shared, channel: &Channel, animations: bool) -> Result<(), Status> {

@@ -21,6 +21,9 @@ internal static class CoreProcess
         if (Listening() || Find() is not { } exe) return await Probe(api);
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+            // Чтобы ядро знало, где этот клиент, и могло вернуться к нему.
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STARDUST_LAUNCHER_PATH_WINUI")))
+                start.Environment["STARDUST_LAUNCHER_PATH_WINUI"] = Environment.ProcessPath;
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STARDUST_SERVER_URL")))
                 start.Environment["STARDUST_SERVER_URL"] = "https://admin.zeragorn.xyz";
             Process.Start(start);

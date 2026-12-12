@@ -145,6 +145,8 @@ impl LauncherSupervisor {
         }
     }
 
-    #[cfg(not(unix))]
-    pub(super) fn terminate(&self, _pid: i32) {}
+    #[cfg(windows)]
+    pub(super) fn terminate(&self, pid: i32) {
+        super::win::terminate(pid);
+    }
 }

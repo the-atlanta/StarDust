@@ -14,6 +14,7 @@ internal sealed class BuildView : PageView
     private IReadOnlyList<ModChoiceInfo> _mods = [];
     private IReadOnlyList<PackFileInfo> _packs = [];
     private int _tab;
+    private readonly Dictionary<string, PacksPanel> _panels = [];
 
     public BuildView(MainWindow shell) : base(shell, "Сборка")
     {
@@ -47,6 +48,11 @@ internal sealed class BuildView : PageView
         _mods = await Api.OptionalModsAsync();
         _packs = (await Api.Modpack.ListPackFilesAsync(Api.Instance.ToInstanceRequest())).Files;
 
+        _panels.Clear();
+        // Эти два блока переживают перезагрузку: вынуть из прежнего тела страницы,
+        // иначе WinUI не даст добавить их во второе.
+        (_sync.Parent as Panel)?.Children.Remove(_sync);
+        (_list.Parent as Panel)?.Children.Remove(_list);
         Add(Ui.Text($"Stardust {manifest.BuildKey} · Minecraft {manifest.McVersion} · {manifest.Loader}", dim: true));
         var tabs = Segments(_tab, i => { _tab = i; Fill(); }, "Моды", "Шейдеры", "Ресурс-паки");
         tabs.HorizontalAlignment = HorizontalAlignment.Left;
@@ -68,9 +74,10 @@ internal sealed class BuildView : PageView
         else
         {
             var kind = _tab == 1 ? "shaderpacks" : "resourcepacks";
-            foreach (var file in _packs.Where(f => f.Kind == kind && Match(f.FileName)))
-                _list.Children.Add(Ui.Card(Ui.Split(Ui.Text(file.FileName),
-                    Ui.Text(file.HasSizeBytes ? Ui.Size(file.SizeBytes) : "—", 12, dim: true))));
+            if (!_panels.TryGetValue(kind, out var panel))
+                _panels[kind] = panel = new PacksPanel(Api, kind, _packs.Where(f => f.Kind == kind).ToList(), ReloadAsync);
+            panel.Filter(query);
+            _list.Children.Add(panel);
         }
         if (_list.Children.Count == 0) _list.Children.Add(Empty("", "Здесь нечего выбирать"));
     }
@@ -107,7 +114,16 @@ internal sealed class BuildView : PageView
                 await Ui.Alert(toggle, ErrorText.Of(error));
             }
         };
-        var card = Ui.Card(Ui.Split(info, toggle));
+        // Значок слева, как в карточке сборки на главной.
+        var icon = HomeView.ModIcon(mod, Name(mod));
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(info, 1);
+        row.Children.Add(icon);
+        row.Children.Add(info);
+        var card = Ui.Card(Ui.Split(row, toggle));
         card.Padding = new Thickness(14, 6, 6, 6);
         return card;
     }

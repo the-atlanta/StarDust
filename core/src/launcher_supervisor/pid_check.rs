@@ -69,10 +69,15 @@ impl LauncherSupervisor {
             );
             verdict
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         {
-            let _ = (pid, binary);
-            Some(false)
+            let Some(exe) = super::win::executable_of(pid) else {
+                return Some(false);
+            };
+            Some(matches!(
+                (std::fs::canonicalize(&exe), std::fs::canonicalize(binary)),
+                (Ok(running), Ok(ours)) if running == ours
+            ))
         }
     }
 }

@@ -122,6 +122,7 @@ impl ModpackService for DemoModpackService {
                     file_name: "demo-shaders.zip".to_string(),
                     size_bytes: Some(8_400_000),
                     in_manifest: true,
+                    icon_png: Vec::new(),
                 },
                 PackFileInfo {
                     kind: "resourcepacks".to_string(),
@@ -129,6 +130,7 @@ impl ModpackService for DemoModpackService {
                     file_name: "demo-pack.zip".to_string(),
                     size_bytes: Some(2_300_000),
                     in_manifest: false,
+                    icon_png: Vec::new(),
                 },
             ],
         }))

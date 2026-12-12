@@ -207,7 +207,7 @@ internal sealed class HomeView : PageView
     private static readonly string[] Tints = ["#9fd8f5", "#a99cf5", "#8fd9b3", "#f6d58a", "#f5a9c4"];
 
     /// <summary>Значок из jar мода, а без него — цветная плитка с буквой.</summary>
-    private static Border ModIcon(ModChoiceInfo mod, string title)
+    internal static Border ModIcon(ModChoiceInfo mod, string title)
     {
         var letter = Ui.Text(title.Length > 0 ? title[..1].ToUpperInvariant() : "?", 15, bold: true);
         letter.Foreground = Art.Hex("#1a1530", "TextFillColorPrimaryBrush");

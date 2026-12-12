@@ -128,6 +128,8 @@ pub struct HomeView {
     /// Путь к своей Java (поле при провайдере "custom").
     java_path: gpui::Entity<crate::input::TextInput>,
     java_path_seeded: bool,
+    /// Раскрыта ли палитра своего акцента.
+    accent_open: bool,
     state: CoreState,
     skin_applied: Option<Arc<crate::core_link::Skin>>,
     profile: Profile,
@@ -140,7 +142,11 @@ pub struct HomeView {
     reference_frame: Option<Arc<RenderImage>>,
     avatar: Arc<Image>,
     glow: Arc<Image>,
+    /// То же свечение без размытия: так его показывает оригинал без анимаций.
+    glow_still: Arc<Image>,
     aurora: Option<Arc<Image>>,
+    /// Ширина окна последнего кадра: по ней считаются колонки сеток.
+    view_width: f32,
     /// Фоновая регистрация шрифта Minecraft запускается один раз.
     fonts_requested: bool,
     /// Счётчик отрисованных кадров: шрифт грузим после первого кадра.

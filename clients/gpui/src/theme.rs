@@ -15,7 +15,8 @@ use gpui::{hsla, point, px, rgb, rgba, BoxShadow, Hsla, Rgba};
 // ── Выбранные тема и акцент (Настройки ▸ Интерфейс) ─────────────────
 static THEME: AtomicUsize = AtomicUsize::new(0);
 static ACCENT: AtomicUsize = AtomicUsize::new(0);
-static CUSTOM: AtomicU32 = AtomicU32::new(0x7c5cff);
+pub const DEFAULT_CUSTOM: u32 = 0x7c5cff;
+static CUSTOM: AtomicU32 = AtomicU32::new(DEFAULT_CUSTOM);
 
 /// Свой акцент (#RRGGBB), когда выбран акцент 2.
 pub fn set_custom(hex: u32) {

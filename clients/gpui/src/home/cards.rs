@@ -5,7 +5,8 @@ impl HomeView {
     /// `platformGlow 4s ease-in-out infinite`: opacity .55→.85, scale 1→1.08.
     /// Картинка не перерисовывается - меняются только размеры квада.
     pub(crate) fn platform_glow(&self, paused: bool) -> impl IntoElement {
-        let image = self.glow.clone();
+        let still = !self.animations_on;
+        let image = if still { self.glow_still.clone() } else { self.glow.clone() };
         // CSS: `.hero__skin::before { bottom: 44px }` от всей колонки
         // (вьюер + кнопка), поэтому в координатах 340px-сцены это -17.
         let base = img(image.clone())
@@ -14,9 +15,9 @@ impl HomeView {
             .bottom(px(-17.))
             .w(px(200.))
             .h(px(70.));
-        if paused {
-            // Замершая площадка в среднем положении пульса.
-            base.opacity(0.7).into_any_element()
+        if still || paused {
+            // Без анимаций - полная яркость; на паузе - середина пульса.
+            base.opacity(if still { 1. } else { 0.7 }).into_any_element()
         } else {
             base.with_animation(
                 "platform-glow",
@@ -64,7 +65,7 @@ impl HomeView {
             ),
             LinkStatus::Up if self.state.session.is_some() => (
                 "Вход не выполнен",
-                "Войдите в аккаунт в лаунчере macOS: сессия хранится в ядре и общая для обоих.",
+                "Войдите в аккаунт в другом клиенте Stardust: сессия хранится в ядре и общая для обоих.",
             ),
             LinkStatus::Down(_) => ("Нет связи с ядром", "Данные появятся, когда ядро запустится."),
             _ => ("Подключение…", "Спрашиваем ядро Stardust."),

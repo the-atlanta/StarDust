@@ -248,12 +248,17 @@ impl Render for TextInput {
                     div()
                         .id("reveal")
                         .cursor_pointer()
-                        .text_color(theme::muted())
+                        // Значок рисуется сам: «○» из запасного шрифта крупнее, чем у оригинала.
+                        .px(px(2.))
+                        .mr(px(-1.))
+                        .group("reveal")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.revealed = !this.revealed;
                             cx.notify();
                         }))
-                        .child(if self.revealed { "●" } else { "○" }),
+                        .child(div().size(px(7.)).rounded_full().border_1().border_color(theme::muted())
+                            .group_hover("reveal", |d| d.border_color(theme::text()))
+                            .when(self.revealed, |d| d.bg(theme::muted()))),
                 )
             })
     }

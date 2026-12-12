@@ -42,6 +42,10 @@ pub(crate) enum Dialog {
     Update(UpdateView),
 }
 
+pub(crate) fn reset_dialog() -> Dialog {
+    Dialog::Confirm { title: "Сбросить настройки?", body: "Настройки лаунчера вернутся к значениям по умолчанию.".into(), danger: true, ok: "Сбросить", action: ConfirmAction::ResetSettings }
+}
+
 /// Снимки: STARDUST_GPUI_SCREEN=dialog:confirm|dialog:danger|dialog:java|dialog:java-error|dialog:update|dialog:update-busy.
 pub(crate) fn debug_dialog() -> Option<Dialog> {
     let v = crate::env_gate::var("STARDUST_GPUI_SCREEN")?;
@@ -58,7 +62,7 @@ pub(crate) fn debug_dialog() -> Option<Dialog> {
     };
     Some(match v {
         "confirm" => Dialog::Confirm { title: "Глубокий поиск Java", body: "Поиск по всем дискам может занять несколько минут. Продолжить?".into(), danger: false, ok: "Начать поиск", action: ConfirmAction::DeepJavaSearch },
-        "danger" => Dialog::Confirm { title: "Сбросить настройки?", body: "Настройки лаунчера вернутся к значениям по умолчанию.".into(), danger: true, ok: "Сбросить", action: ConfirmAction::ResetSettings },
+        "danger" => reset_dialog(),
         "java" => Dialog::Java(JavaView::Installing { percent: Some(37), label: "Скачивание Java 21".into() }),
         "java-error" => Dialog::Java(JavaView::Error("Не удалось скачать сборку: нет соединения".into())),
         "update" => Dialog::Update(upd(false)),
@@ -146,9 +150,24 @@ impl HomeView {
     }
 
     /// Выполнить подтверждённое действие.
-    fn run_confirmed(&mut self, action: ConfirmAction, _cx: &mut Context<Self>) {
+    fn run_confirmed(&mut self, action: ConfirmAction, cx: &mut Context<Self>) {
         match action {
-            ConfirmAction::None | ConfirmAction::ResetSettings | ConfirmAction::DeepJavaSearch => {}
+            ConfirmAction::ResetSettings => self.reset_settings(cx),
+            ConfirmAction::None | ConfirmAction::DeepJavaSearch => {}
         }
+    }
+
+    /// Настройки ядра и то, что клиент хранит у себя: вид и переключатели.
+    fn reset_settings(&mut self, cx: &mut Context<Self>) {
+        self.core.send(Command::ResetSettings);
+        self.prefs.theme = 0;
+        self.prefs.accent = 0;
+        self.prefs.skin3d = true;
+        self.prefs.memory_mb = super::section_game::MEMORY_MIN;
+        self.animations_on = true;
+        self.accent_open = false;
+        self.java_path_seeded = false;
+        self.java_path.clone().update(cx, |input, cx| input.set_text("", cx));
+        self.set_custom_accent(theme::DEFAULT_CUSTOM, cx);
     }
 }

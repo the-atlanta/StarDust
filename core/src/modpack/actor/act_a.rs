@@ -266,6 +266,12 @@ impl GameDirActor {
 
     /// Файлы shaderpacks//resourcepacks/ на диске инстанса (включая
     /// поставленные вручную/через Modrinth вне манифеста).
+    /// Значок пака (`<путь>.icon.png`); пусто, если его нет.
+    pub async fn pack_icon(&self, key: &InstanceKey, path: &str) -> Vec<u8> {
+        let icon = self.paths.instance_dir(key).join(format!("{path}.icon.png"));
+        self.fs.read(&icon).await.unwrap_or_default()
+    }
+
     pub async fn list_pack_files_on_disk(&self, key: &InstanceKey) -> Vec<PackFileOnDisk> {
         let base = self.paths.instance_dir(key);
         let mut out = Vec::new();
@@ -274,7 +280,9 @@ impl GameDirActor {
                 continue;
             };
             for name in names {
-                if name.starts_with('.') {
+                // Значки, настройки Iris и недокачанное — не паки.
+                let lower = name.to_ascii_lowercase();
+                if name.starts_with('.') || [".icon.png", ".txt", ".download-"].iter().any(|s| lower.ends_with(s)) {
                     continue;
                 }
                 let full = base.join(dir).join(&name);

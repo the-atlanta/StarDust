@@ -48,6 +48,8 @@ public sealed class CoreClient : IDisposable
         Account = new(_channel);
         News = new(_channel);
         Assets = new(_channel);
+        Packs = new(_channel);
+        Launcher = new(_channel);
     }
 
     public CoreService.CoreServiceClient Core { get; }
@@ -64,6 +66,8 @@ public sealed class CoreClient : IDisposable
     public AccountService.AccountServiceClient Account { get; }
     public NewsService.NewsServiceClient News { get; }
     public AssetsService.AssetsServiceClient Assets { get; }
+    public PackService.PackServiceClient Packs { get; }
+    public LauncherService.LauncherServiceClient Launcher { get; }
 
     public InstanceKey Instance { get; private set; } = InstanceKey.Default;
 

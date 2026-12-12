@@ -51,6 +51,7 @@ use proto::assets_service_server::AssetsServiceServer;
 use proto::map_service_server::MapServiceServer;
 use proto::minecraft_service_server::MinecraftServiceServer;
 use proto::modpack_service_server::ModpackServiceServer;
+use proto::pack_service_server::PackServiceServer;
 use proto::settings_service_server::SettingsServiceServer;
 use proto::update_service_server::UpdateServiceServer;
 use services::{
@@ -204,6 +205,13 @@ pub async fn serve_with_listener(
             .add_service(AuthServiceServer::new(AuthServiceImpl::new(
                 deps.auth.clone(),
                 deps.registry.clone(),
+            )))
+            .add_service(PackServiceServer::new(services::packs::PackServiceImpl::new(
+                deps.modpack.clone(),
+                deps.paths.clone(),
+                deps.backend.clone(),
+                deps.server_url.clone(),
+                deps.server_api_legacy,
             )))
             .add_service(ModpackServiceServer::new(ModpackServiceImpl::new(
                 deps.modpack.clone(),

@@ -97,6 +97,11 @@ async function open(page, screen) {
     const tab = { "settings-interface": "Интерфейс", "settings-account": "Аккаунт", "settings-about": "О лаунчере" }[screen];
     if (tab) await click(`.settings__nav-item:has-text("${tab}")`);
   }
+  // Ждём сам экран: иначе кадр и выбор действия достаются ещё главной.
+  const ready = { players: "text=Игроки онлайн", news: ".hero__news-banner", build: "text=Сборка" }[screen];
+  if (screen === "news") await page.waitForSelector(ready, { state: "detached", timeout: 5000 });
+  else if (screen.startsWith("settings")) await page.waitForSelector(".settings__body", { timeout: 5000 });
+  else if (ready) await page.waitForSelector(ready, { timeout: 5000 });
 }
 
 // Два кадра вместо паузы «на глазок»: React уже отрисовал ответы подмены.
@@ -122,7 +127,7 @@ async function plan(page, act, width, height) {
   const { kind, n } = act;
   if (kind === "scroll") return { scroll: [200, 100000, 90][n % 3] };
   if (kind === "spin") {
-    const at = await page.evaluate(() => { const c = document.querySelector(".hero__skin canvas"); if (!c) return null; const r = c.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; });
+    const at = await page.evaluate(() => { const c = document.querySelector(".hero__skin canvas"); if (!c) return null; const r = c.getBoundingClientRect(); if (document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== c) return null; return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; });
     return at ? { spin: { ...at, dx: [-150, -60, 40, 120, 310, -320][n % 6], dy: [0, -90, 70, 0, 40][n % 5] } } : {};
   }
   const targets = await page.evaluate(() => [...document.querySelectorAll("button,[role=switch],[role=radio]")]

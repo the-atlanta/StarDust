@@ -175,6 +175,7 @@ impl HomeView {
         self.players_open = screen == "players";
         self.onboarding = false;
         self.dialog = None;
+        self.accent_open = false;
         self.developer_mode = false;
         self.prefs.skin3d = true;
         self.prefs.auto_update = true;
@@ -194,7 +195,8 @@ impl HomeView {
         if let Some(path) = f["skinPath"].as_str() {
             self.fixture_skin(path, window);
         }
-        if f["skinPath"].is_string() {
+        // Оригинал получает лица игроков всегда (get_player_skin подмены).
+        {
             let face = Arc::new(self.avatar.bytes.clone());
             let names = self.profile.server.player_names.clone();
             self.state.extras.avatars = names.into_iter().map(|n| (n, face.clone())).collect();

@@ -72,8 +72,37 @@ fn to_domain_patch(patch: SettingsPatch) -> SettingsPatchDomain {
     }
 }
 
+/// Заплата «всё по умолчанию». `map_url` и `legacy_design` не входят:
+/// это не пользовательская настройка игры, а выбор сервера и дизайна.
+fn defaults_patch() -> SettingsPatchDomain {
+    let defaults = Settings::default();
+    SettingsPatchDomain {
+        dynamic_color: Some(defaults.dynamic_color),
+        animations: Some(defaults.animations),
+        download_concurrency: Some(defaults.download_concurrency),
+        preload_disabled_mods: Some(defaults.preload_disabled_mods),
+        jvm_collector: Some(defaults.jvm_collector),
+        jvm_preset: Some(defaults.jvm_preset),
+        jvm_custom_args: Some(defaults.jvm_custom_args),
+        update_channel: Some(defaults.update_channel),
+        memory_mb: Some(defaults.memory_mb),
+        java_provider: Some(defaults.java_provider),
+        java_custom_path: Some(defaults.java_custom_path),
+        proxy_type: Some(defaults.proxy_type),
+        ..SettingsPatchDomain::default()
+    }
+}
+
 #[tonic::async_trait]
 impl SettingsService for SettingsServiceImpl {
+    async fn reset_settings(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<SettingsProto>, Status> {
+        let reset = self.actor.patch(defaults_patch()).await.map_err(domain_to_status)?;
+        Ok(Response::new(reset.into()))
+    }
+
     async fn get_settings(
         &self,
         _request: Request<Empty>,
@@ -108,6 +137,26 @@ mod tests {
         let fs: Arc<dyn FileSystem> = Arc::new(FakeFileSystem::new());
         let actor = SettingsActor::spawn(fs, PathBuf::from("settings.json"));
         SettingsServiceImpl::new(Arc::new(actor))
+    }
+
+    #[tokio::test]
+    async fn reset_returns_defaults_and_keeps_design_choice() {
+        let service = test_service();
+        let patch = SettingsPatch {
+            memory_mb: Some(8192),
+            java_custom_path: Some("C:/java/bin/java.exe".into()),
+            jvm_custom_args: vec!["-Xss2m".into()],
+            legacy_design: Some(true),
+            ..Default::default()
+        };
+        service.update_settings(Request::new(patch)).await.unwrap();
+
+        let reset = service.reset_settings(Request::new(Empty {})).await.unwrap().into_inner();
+
+        assert_eq!(reset.memory_mb, 0);
+        assert_eq!(reset.java_custom_path, None);
+        assert!(reset.jvm_custom_args.is_empty());
+        assert!(reset.legacy_design);
     }
 
     #[tokio::test]

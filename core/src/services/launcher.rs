@@ -46,6 +46,7 @@ fn variant_to_proto(variant: Option<LauncherVariantKind>) -> i32 {
     match variant {
         Some(LauncherVariantKind::Macos) => LauncherVariant::Macos as i32,
         Some(LauncherVariantKind::Gpui) => LauncherVariant::Gpui as i32,
+        Some(LauncherVariantKind::Winui) => LauncherVariant::Winui as i32,
         None => LauncherVariant::Unspecified as i32,
     }
 }
@@ -54,6 +55,7 @@ fn variant_from_proto(value: i32) -> Result<LauncherVariantKind, Status> {
     match value {
         v if v == LauncherVariant::Macos as i32 => Ok(LauncherVariantKind::Macos),
         v if v == LauncherVariant::Gpui as i32 => Ok(LauncherVariantKind::Gpui),
+        v if v == LauncherVariant::Winui as i32 => Ok(LauncherVariantKind::Winui),
         _ => Err(domain_to_status(DomainError::new(
             ErrorKind::InvalidInput,
             "launcher.bad_variant",
@@ -163,7 +165,7 @@ mod tests {
         let supervisor = Arc::new(LauncherSupervisor::new(
             Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
             None,
-            LauncherPaths { macos: fake(&dir, "fake-macos"), gpui: fake(&dir, "fake-gpui") },
+            LauncherPaths { macos: fake(&dir, "fake-macos"), gpui: fake(&dir, "fake-gpui"), winui: dir.join("fake-winui") },
             &dir,
         ));
         let svc = LauncherServiceImpl::new(supervisor.clone());

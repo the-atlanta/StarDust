@@ -13,57 +13,17 @@ use crate::error::{DomainError, ErrorKind, Result};
 use crate::minecraft::launch::LaunchActor;
 use crate::operations::OperationRegistry;
 
-// Тесты на shell-скриптах и сигналах; Windows-ветки супервизора пока нет.
+// Тесты на shell-скриптах и сигналах; Windows проверяется в `win.rs`.
 #[cfg(all(test, unix))]
 mod tests;
+mod paths;
 mod pid_check;
 mod switch;
+#[cfg(windows)]
+mod win;
 
+pub use paths::{LauncherPaths, LauncherVariantKind};
 pub use switch::SwitchOutcome;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LauncherVariantKind {
-    Macos,
-    Gpui,
-}
-
-impl LauncherVariantKind {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            LauncherVariantKind::Macos => "macos",
-            LauncherVariantKind::Gpui => "gpui",
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct LauncherPaths {
-    pub macos: PathBuf,
-    pub gpui: PathBuf,
-}
-
-impl LauncherPaths {
-    /// Пути бинарей из env конфига ядра (явный env — единственный
-    /// канал конфигурации; лаунчер ядро не конфигурирует).
-    pub fn from_env() -> Self {
-        Self {
-            macos: std::env::var("STARDUST_LAUNCHER_PATH_MACOS")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| PathBuf::from("/Applications/Stardust.app/Contents/MacOS/Stardust")),
-            gpui: std::env::var("STARDUST_LAUNCHER_PATH_GPUI")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| switch::resolve_on_path("stardust-gpui")),
-        }
-    }
-
-    pub fn for_variant(&self, variant: LauncherVariantKind) -> &Path {
-        match variant {
-            LauncherVariantKind::Macos => &self.macos,
-            LauncherVariantKind::Gpui => &self.gpui,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SupervisedState {

@@ -16,6 +16,7 @@ impl HomeView {
         };
         let accent_pick = move |i: usize, _: &mut Window, cx: &mut gpui::App| entity.update(cx, |this, cx| {
             this.prefs.accent = i;
+            this.accent_open = false;
             this.apply_appearance(cx);
         });
         let group = |title: &'static str| div().flex().flex_col().gap(px(8.)).child(ui::caption(title).text_size(px(13.)));
@@ -30,9 +31,11 @@ impl HomeView {
             }))
         };
         // Переключение на нативный дизайн есть только на macOS.
-        let design = cfg!(target_os = "macos").then(|| {
+        // В сравнении с оригиналом блока нет: у него на Windows переключать нечего.
+        let switchable = cfg!(target_os = "macos") || (cfg!(windows) && !super::fixture::enabled());
+        let design = switchable.then(|| {
             group("Дизайн")
-                .child(ui::caption("Ядро безопасно остановит этот лаунчер и откроет новый дизайн (macOS). Игра и загрузки не затрагиваются."))
+                .child(ui::caption("Ядро безопасно остановит этот лаунчер и откроет новый дизайн. Игра и загрузки не затрагиваются."))
                 .child(switch_button("switch-native-design", "Переключить на новый дизайн", false, cx))
                 .when(unsafe_switch, |g| {
                     g.child(ui::caption("Сейчас переключение небезопасно: идёт игра или операция."))
@@ -46,8 +49,27 @@ impl HomeView {
                 .child(ui::caption("AMOLED — строгий монохром: однотонные серые фоны и чистый чёрный."))
                 .into_any_element(),
             group("Акцент")
-                .child(ui::segmented("accent", &["Фиолетовый", "Золотой", "Свой"], self.prefs.accent, accent_pick))
-                .when(self.prefs.accent == 2, |d| d.child(self.accent_picker(cx)))
+                // `.accent-color-input`: кружок 28px внутри переключателя, поля 8 и 4.
+                .child(ui::segmented("accent", &["Фиолетовый", "Золотой", "Свой"], self.prefs.accent, accent_pick)
+                    .when(self.prefs.accent == 2, |d| d.child(
+                        div()
+                            .id("accent-color")
+                            .ml(px(4.))
+                            .size(px(28.))
+                            .flex_shrink_0()
+                            .my_auto()
+                            .p(px(2.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(theme::glass_border_strong())
+                            .cursor_pointer()
+                            .child(div().size_full().rounded_full().bg(gpui::rgb(theme::custom_hex())))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.accent_open = !this.accent_open;
+                                cx.notify();
+                            })),
+                    )))
+                .when(self.prefs.accent == 2 && self.accent_open, |d| d.child(self.accent_picker(cx)))
                 .into_any_element(),
             ui::toggle_row("animations", "Анимации", "Живой фон и плавные переходы. Отключите для экономии ресурсов.", self.animations_on,
                 cx.listener(|this, _, _, cx| {

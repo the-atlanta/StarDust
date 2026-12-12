@@ -50,6 +50,8 @@ pub struct CoreState {
     pub sync: Option<Progress>,
     /// Ошибка последнего действия пользователя.
     pub action_error: Option<String>,
+    /// Итог кнопки «Проверить обновления»; `None` - ещё не спрашивали.
+    pub update_check: Option<UpdateCheck>,
     pub playtime_seconds: Option<u64>,
     pub skin: Option<Arc<Skin>>,
     pub java: Option<Java>,
@@ -110,6 +112,14 @@ impl Mod {
     pub fn file_name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum UpdateCheck {
+    Checking,
+    Latest,
+    Available(String),
+    Failed(String),
 }
 
 #[derive(Clone, Default, PartialEq, Debug)]

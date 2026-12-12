@@ -23,17 +23,17 @@ fn format_size(bytes: u64) -> String {
 fn switch(on: bool) -> gpui::Div {
     div()
         .w(px(48.))
-        .h(px(26.))
+        .h(px(28.))
         .flex_shrink_0()
         .flex()
         .items_center()
         .rounded_full()
         .when(on, |d| d.bg(ui::accent_fill()))
-        .when(!on, |d| d.bg(theme::white_alpha(0.1)))
+        .when(!on, |d| d.bg(theme::white_alpha(0.12)).hover(|s| s.bg(theme::white_alpha(0.16))))
         .child(
             div()
-                .size(px(20.))
-                .ml(px(if on { 25. } else { 3. }))
+                .size(px(22.))
+                .ml(px(if on { 23. } else { 3. }))
                 .rounded_full()
                 .bg(if on { gpui::rgb(0x2a2a3c) } else { gpui::rgb(0xffffff) }),
         )
@@ -78,7 +78,6 @@ impl HomeView {
                 .items_center()
                 .justify_between()
                 .gap(px(16.))
-                .py(px(6.))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, _| {
                     this.core.send(Command::SetMod { id: id.clone(), enabled: !enabled });
@@ -89,9 +88,9 @@ impl HomeView {
                         .min_w(px(0.))
                         .flex()
                         .flex_col()
-                        .gap(px(2.))
-                        .child(ui::heading(title))
-                        .when(!found.description.is_empty(), |t| t.child(ui::caption(found.description.clone()))),
+                        .gap(px(3.))
+                        .child(ui::heading(title).line_height(px(19.)))
+                        .when(!found.description.is_empty(), |t| t.child(ui::caption(found.description.clone()).line_height(px(17.)))),
                 )
                 .child(switch(enabled))
         });
@@ -107,10 +106,13 @@ impl HomeView {
             .px(px(24.))
             .py(px(20.))
             .child(ui::caption("Дополнительные моды устанавливаются вместе со сборкой. Выключенные не загружаются игрой — включение применится при следующем запуске."))
-            .child(div().h(px(1.)).bg(theme::glass_border()))
-            .child(div().flex().justify_between().child(ui::heading("Моды"))
+            .child(div().mt(px(24.)).flex().justify_between().child(ui::heading("Моды"))
                 .child(ui::caption(format!("включено {on} из {}", optional.len()))))
             .child(div().w_full().child(self.mod_search.clone()))
+            // Пресетов у GPUI нет, поэтому все дополнительные моды - «Общие».
+            .when(!visible.is_empty(), |list| {
+                list.child(div().mt(px(16.)).text_size(px(11.)).line_height(px(15.)).font_weight(FontWeight::EXTRA_BOLD).text_color(theme::muted()).child("ОБЩИЕ"))
+            })
             .children(rows)
             .when(visible.is_empty(), |list| {
                 list.child(ui::caption(format!("По запросу «{}» ничего нет.", self.mod_search.read(cx).text().trim())))

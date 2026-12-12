@@ -38,6 +38,13 @@ impl HomeView {
         let memory = self.prefs.memory_mb.clamp(MEMORY_MIN, memory_max);
         let share = (memory - MEMORY_MIN) as f32 / (memory_max - MEMORY_MIN).max(1) as f32;
         let step = |id: &'static str, label: &'static str, delta: i32, cx: &mut Context<Self>| {
+            let edge = if delta < 0 { memory <= MEMORY_MIN } else { memory >= memory_max };
+            if edge {
+                return div().flex().items_center().justify_center().w(px(28.)).h(px(28.)).rounded(px(theme::RADIUS_SM))
+                    .border_1().border_color(theme::glass_border()).bg(theme::white_alpha(0.06)).opacity(0.5)
+                    .text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme::text()).child(label)
+                    .into_any_element();
+            }
             ui::button(id, label, false).w(px(28.)).h(px(28.)).px(px(0.)).on_click(cx.listener(move |this, _, _, cx| {
                 let next = (this.prefs.memory_mb as i32 + delta).clamp(MEMORY_MIN as i32, memory_max as i32) as u32;
                 if next != this.prefs.memory_mb {
@@ -46,6 +53,7 @@ impl HomeView {
                 }
                 cx.notify();
             }))
+            .into_any_element()
         };
         let slider = div()
             .flex()
@@ -92,6 +100,10 @@ impl HomeView {
         let provider = self.state.java_provider.clone().unwrap_or_default();
         // Ядро сообщает мажор Java под текущую сборку; до ответа - 25.
         let major = self.state.java.as_ref().map(|j| j.major).filter(|m| *m > 0).unwrap_or(25);
+        // `.java-provider-grid`: repeat(auto-fit, minmax(240px, 1fr)), зазор 10.
+        let grid = (self.view_width - 350.).clamp(240., 1030.);
+        let columns = ((grid + 10.) / 250.).floor().max(1.);
+        let card_width = (grid - 10. * (columns - 1.)) / columns;
         let provider_cards: Vec<AnyElement> = JAVA_PROVIDERS
             .iter()
             .enumerate()
@@ -103,24 +115,24 @@ impl HomeView {
                     .id(("java", i))
                     .flex()
                     .flex_col()
-                    .justify_center()
                     .gap(px(6.))
-                    .w(px(242.))
-                    .h(px(104.))
-                    .p(px(14.))
+                    .w(px(card_width))
+                    .min_h(px(104.))
+                    .px(px(14.))
+                    .py(px(12.))
                     .rounded(px(8.))
                     .border_1()
                     .border_color(if on { theme::accent() } else { gpui::rgba(0x4b527273) })
-                    .when(on, |d| d.bg(theme::accent_alpha(0.18)))
+                    .bg(if on { theme::accent_alpha(0.16) } else { theme::black_alpha(0.18) })
                     .cursor_pointer()
-                    .hover(|s| s.border_color(theme::accent_alpha(0.45)).bg(theme::accent_alpha(0.08))
-                        .shadow(vec![theme::glow_shadow(theme::accent_alpha(0.25), 4., 16., -6.)]))
+                    .when(!on, |d| d.hover(|s| s.border_color(theme::accent_alpha(0.45)).bg(theme::accent_alpha(0.08))
+                        .shadow(vec![theme::glow_shadow(theme::accent_alpha(0.25), 4., 16., -6.)])))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.core.send(Command::SetJavaProvider(key.clone()));
                         cx.notify();
                     }))
-                    .child(div().flex().items_center().gap(px(8.)).child(ui::heading(*title)).when(default, |d| {
-                        d.child(div().px(px(8.)).rounded_full().bg(ui::accent_fill()).text_size(px(10.)).font_weight(FontWeight::BOLD).text_color(gpui::rgb(0x1a1420)).child("по умолчанию"))
+                    .child(div().flex().items_center().gap(px(8.)).child(ui::heading(*title).min_w(px(0.)).line_height(px(17.))).when(default, |d| {
+                        d.child(ui::badge("по умолчанию", false))
                     }))
                     .child(ui::caption(note.replace("{java}", &major.to_string())))
                     .into_any_element()
@@ -221,7 +233,7 @@ impl HomeView {
                 ),
             ))
             .children(cve)
-            .child(div().flex().flex_wrap().gap(px(10.)).children(provider_cards))
+            .child(div().mt(px(6.)).flex().flex_wrap().gap(px(10.)).children(provider_cards))
             .children(custom_path)
             .child(ui::heading("Установленные Java"))
             .children(installed)

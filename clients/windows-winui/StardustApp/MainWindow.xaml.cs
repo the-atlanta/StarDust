@@ -46,7 +46,7 @@ public sealed partial class MainWindow : Window
             Key = Windows.System.VirtualKey.K,
             Modifiers = Windows.System.VirtualKeyModifiers.Control,
         };
-        find.Invoked += (_, e) => { _strip?.FocusSearch(); e.Handled = true; };
+        find.Invoked += (_, e) => { _strip?.OpenPalette(); e.Handled = true; };
         Root.KeyboardAccelerators.Add(find);
         Root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
         string[] sections = ["home", "build", "rating", "achievements", "map", "server"];
@@ -122,6 +122,7 @@ public sealed partial class MainWindow : Window
         try
         {
             Version = await CoreProcess.EnsureAsync(Api);
+            await RegisterSelfAsync();
             var session = await Api.Auth.GetSessionAsync(new Empty());
             if (session.Authenticated) ShowMain();
             else ShowLogin();
@@ -131,6 +132,21 @@ public sealed partial class MainWindow : Window
             ShowCoreDown(error);
         }
         if (Shots.Requested is { } folder) await Shots.RunAsync(this, folder);
+    }
+
+    /// <summary>Сказать ядру свой pid: без этого смена дизайна нас не остановит.
+    /// Отказ не мешает работе (ядро постарше или клиент запущен из другого места).</summary>
+    private async Task RegisterSelfAsync()
+    {
+        try
+        {
+            await Api.Launcher.RegisterLauncherAsync(new RegisterLauncherRequest
+            {
+                Pid = Environment.ProcessId,
+                Variant = LauncherVariant.Winui,
+            }, deadline: DateTime.UtcNow.AddSeconds(5));
+        }
+        catch (Grpc.Core.RpcException) { }
     }
 
     private static StackPanel Splash(string status)
@@ -190,11 +206,11 @@ public sealed partial class MainWindow : Window
         _nav = nav;
         _history.Clear();
         _current = "";
-        var commands = _pages.Select(p => (p.Value.Title, (Action)(() => Navigate(p.Key)))).ToList();
-        commands.Add(("Играть", () => _ = Game(start: true)));
-        commands.Add(("Остановить игру", () => _ = Game(start: false)));
-        commands.Add(("Гардероб", () => _ = Wardrobe.ShowAsync(this, Root.XamlRoot)));
-        commands.Add(("Советы", () => _ = Dialogs.Tips(Root.XamlRoot)));
+        var commands = _pages.Select(p => (p.Value.Title, p.Value.Glyph, (Action)(() => Navigate(p.Key)))).ToList();
+        commands.Add(("Играть", "\uE768", () => _ = Game(start: true)));
+        commands.Add(("Остановить игру", "\uE71A", () => _ = Game(start: false)));
+        commands.Add(("Гардероб", "\uE771", () => _ = Wardrobe.ShowAsync(this, Root.XamlRoot)));
+        commands.Add(("Советы", "\uEA80", () => _ = Dialogs.Tips(Root.XamlRoot)));
         _strip!.Bare = false;
         _strip.Attach(Back, () => nav.IsPaneOpen = !nav.IsPaneOpen, commands);
         _ = NameAccount(nav);
@@ -203,7 +219,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Как на маке: пока сервер не отдаёт достижения, вкладки нет вовсе.</summary>
-    private async Task OfferAchievements(NavigationView nav, List<(string Title, Action Run)> commands)
+    private async Task OfferAchievements(NavigationView nav, List<(string Title, string Glyph, Action Run)> commands)
     {
         var item = nav.MenuItems.OfType<NavigationViewItem>().First(i => (string)i.Tag == "achievements");
         item.Visibility = Visibility.Collapsed;
@@ -218,7 +234,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         item.Visibility = Visibility.Visible;
-        commands.Add((_pages["achievements"].Title, () => Navigate("achievements")));
+        commands.Add((_pages["achievements"].Title, _pages["achievements"].Glyph, () => Navigate("achievements")));
     }
 
     /// <summary>Строка аккаунта как на маке: голова скина и ник.</summary>

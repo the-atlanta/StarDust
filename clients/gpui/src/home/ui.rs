@@ -36,7 +36,8 @@ pub(crate) fn button(id: impl Into<gpui::ElementId>, label: impl Into<SharedStri
         base.border_color(theme::glass_border())
             .bg(theme::white_alpha(0.06))
             .text_color(theme::text())
-            .hover(|s| s.bg(theme::white_alpha(0.1)))
+            .hover(|s| s.bg(theme::white_alpha(0.12))
+                .shadow(vec![theme::glow_shadow(theme::black_alpha(0.3), 2., 8., -4.)]))
     }
 }
 
@@ -74,6 +75,22 @@ pub(crate) fn panel() -> Div {
         .border_1()
         .border_color(theme::glass_border())
         .bg(gpui::rgba(0x181c304d))
+}
+
+/// `.badge`: плашка-«таблетка»; приглушённая - `.badge--muted`.
+pub(crate) fn badge(text: impl Into<SharedString>, muted: bool) -> Div {
+    div()
+        .flex_shrink_0()
+        .px(px(8.))
+        .py(px(2.))
+        .rounded_full()
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::MEDIUM)
+        .when(muted, |d| d.bg(theme::white_alpha(0.16)))
+        .when(!muted, |d| d.bg(accent_fill()))
+        .text_color(if muted { theme::muted() } else { gpui::rgba(0x1a1420ff) })
+        .child(text.into())
 }
 
 pub(crate) fn heading(text: impl Into<SharedString>) -> Div {
@@ -114,7 +131,8 @@ pub(crate) fn segmented(
                 .font_weight(FontWeight::BOLD)
                 .cursor_pointer()
                 .when(i == active, |d| d.bg(accent_fill()).text_color(theme::text_on_gold()))
-                .when(i != active, |d| d.text_color(theme::muted()))
+                // Цвет текста при наведении этот движок не меняет, поэтому светлеет подложка.
+                .when(i != active, |d| d.text_color(theme::muted()).hover(|s| s.bg(theme::white_alpha(0.06))))
                 .on_click(move |_: &ClickEvent, window, cx| pick(i, window, cx))
                 .child(*label)
         }))
@@ -129,7 +147,7 @@ fn knob(on: bool) -> Div {
         .items_center()
         .rounded_full()
         .when(on, |d| d.bg(accent_fill()))
-        .when(!on, |d| d.bg(theme::white_alpha(0.1)))
+        .when(!on, |d| d.bg(theme::white_alpha(0.12)).hover(|s| s.bg(theme::white_alpha(0.16))))
         .child(
             div()
                 .w(px(22.))
@@ -153,10 +171,12 @@ pub(crate) fn toggle_row(
         .flex()
         .flex_shrink_0()
         .items_center()
-        .gap(px(12.))
+        .gap(px(16.))
         .cursor_pointer()
         .on_click(on_click)
-        .child(div().flex_1().flex().flex_col().gap(px(2.)).child(heading(title)).child(caption(note)))
+        .child(div().flex_1().flex().flex_col().gap(px(3.))
+            .child(heading(title).font_weight(FontWeight::SEMIBOLD).line_height(px(19.)))
+            .child(caption(note).line_height(px(17.))))
         .child(knob(on))
 }
 

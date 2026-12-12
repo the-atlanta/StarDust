@@ -18,7 +18,7 @@ fn supervisor(dir: &Path) -> Arc<LauncherSupervisor> {
     Arc::new(LauncherSupervisor::new(
         Arc::new(OperationRegistry::new(Arc::new(SystemIdGen))),
         None,
-        LauncherPaths { macos, gpui },
+        LauncherPaths { macos, gpui, winui: PathBuf::from("/nonexistent/winui") },
         dir,
     ))
 }

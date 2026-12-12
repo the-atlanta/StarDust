@@ -55,6 +55,8 @@ impl HomeView {
                 // `.play-button__top`: 26px/900, процент справа.
                 div()
                     .relative()
+                    // Движок ставит строку ниже, чем браузер: надпись оригинала на 4px выше.
+                    .top(px(-4.))
                     .w_full()
                     .flex()
                     .items_center()

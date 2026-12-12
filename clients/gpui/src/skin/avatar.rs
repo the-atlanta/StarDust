@@ -82,7 +82,7 @@ pub(crate) fn paint_flat_uv(bitmap: &mut Bitmap, region: mc_model::FaceUV, textu
 
 /// Свечение-площадка 200×70: `radial-gradient(accent .5 → transparent 70%)`.
 /// Пульсация (opacity/масштаб) - на стороне элемента в home.rs.
-pub fn render_platform_glow() -> Arc<Image> {
+pub fn render_platform_glow(soft: bool) -> Arc<Image> {
     let mut bitmap = Bitmap::new(200, 70);
     let (cx, cy) = (100.0f32, 35.0f32);
     let (rx, ry) = (75.0f32, 17.0f32);
@@ -90,8 +90,10 @@ pub fn render_platform_glow() -> Arc<Image> {
         for x in 0..bitmap.width {
             let dx = (x as f32 + 0.5 - cx) / rx;
             let dy = (y as f32 + 0.5 - cy) / ry;
-            let f = (dx * dx + dy * dy).sqrt();
-            if f >= 0.7 {
+            // dx, dy - в долях коробки 150x34; радиусы градиента в √2 больше неё.
+            let inside = (dx * dx + dy * dy).sqrt();
+            let f = inside / std::f32::consts::SQRT_2;
+            if inside > 1. || f >= 0.7 {
                 continue;
             }
             // Линейный спад альфы до 0 на 70% радиуса, как у CSS-стопа.
@@ -101,7 +103,9 @@ pub fn render_platform_glow() -> Arc<Image> {
     }
     // CSS `filter: blur(8px)` поверх радиального градиента - настоящий
     // box-blur в 3 прохода, а не «похожий градиент».
-    bitmap.blur(8);
+    if soft {
+        bitmap.blur(8);
+    }
     bitmap.to_image()
 }
 

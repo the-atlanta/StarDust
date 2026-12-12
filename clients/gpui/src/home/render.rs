@@ -39,6 +39,7 @@ impl Render for HomeView {
         }
 
         // Аврора считается один раз под размер окна и дальше живёт картинкой.
+        self.view_width = f32::from(window.viewport_size().width);
         if self.aurora.is_none() {
             self.aurora = Some(aurora::render_aurora(window.viewport_size()));
         }
@@ -66,7 +67,8 @@ impl Render for HomeView {
             .child(
                 img(aurora_image)
                     .absolute()
-                    .top(px(0.))
+                    // У страницы сборки оригинала свой фон, и он начинается под шапкой окна.
+                    .top(px(if matches!(self.screen, Screen::Build(_)) { 38. } else { 0. }))
                     .left(px(0.))
                     .w_full()
                     .h_full()

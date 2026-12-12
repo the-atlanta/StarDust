@@ -26,6 +26,7 @@ internal sealed class SettingsView : PageView
             if (java.Count == 0) Add(Ui.Text("Пока нет: ядро скачает нужную при запуске.", dim: true));
             foreach (var runtime in java)
                 Add(Ui.Card(Ui.Col(2, Ui.Text($"{runtime.Vendor} {runtime.VersionString}"), Ui.Text(runtime.Path, 12, dim: true))));
+            AddClassicDesign();
             await AddDeveloper();
             return;
         }
@@ -44,6 +45,32 @@ internal sealed class SettingsView : PageView
             new[] { "none", "system", "builtin", "builtin_socks" }, v => new SettingsPatch { ProxyType = v }));
         Add(Toggle("\uE896", "Подгружать выключенные моды", "Быстрее переключать, нужно больше места",
             s.PreloadDisabledMods, v => new SettingsPatch { PreloadDisabledMods = v }));
+    }
+
+    /// <summary>Вернуться к классическому дизайну: ядро остановит это окно и откроет то.</summary>
+    private void AddClassicDesign()
+    {
+        var back = new Button { Content = "Переключить" };
+        back.Click += async (_, _) =>
+        {
+            back.IsEnabled = false;
+            try
+            {
+                await Api.Settings.UpdateSettingsAsync(new SettingsPatch { LegacyDesign = true });
+                await Api.Launcher.SwitchLauncherAsync(new SwitchLauncherRequest { Variant = LauncherVariant.Gpui });
+            }
+            // Ядро закрывает нас по ходу переключения: ответ может не дойти, это успех.
+            catch (Grpc.Core.RpcException error) when (error.Status.Detail.StartsWith("launcher."))
+            {
+                await Api.Settings.UpdateSettingsAsync(new SettingsPatch { LegacyDesign = false });
+                Notify.Toast(error.Status.Detail.Contains("unsafe_to_stop")
+                    ? "Сначала закройте игру или дождитесь конца загрузки"
+                    : "Не получилось открыть классический дизайн");
+                back.IsEnabled = true;
+            }
+            catch (Grpc.Core.RpcException) { }
+        };
+        Add(Ui.Setting("\uE790", "Классический дизайн", Ui.Text("Как в прежнем лаунчере", 12, dim: true), back));
     }
 
     /// <summary>Режим разработчика, как на маке: сводка одним текстом и копирование.</summary>

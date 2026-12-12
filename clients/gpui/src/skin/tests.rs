@@ -175,7 +175,7 @@ fn all_layers_encode_as_png() {
     let texture = SkinTexture::default_skin();
     for image in [
         render_avatar(&texture),
-        render_platform_glow(),
+        render_platform_glow(true),
     ] {
         assert_eq!(&image.bytes[..8], b"\x89PNG\r\n\x1a\n");
     }

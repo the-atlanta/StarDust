@@ -59,6 +59,10 @@ pub enum Command {
     Account(profile::AccountAction),
     /// Перечитать из ядра медленные данные: моды, список Java и прочее.
     Refresh,
+    /// Настройки ядра - к значениям по умолчанию.
+    ResetSettings,
+    /// Спросить ядро, есть ли обновление.
+    CheckUpdate,
 }
 
 #[derive(Default)]

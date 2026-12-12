@@ -57,7 +57,7 @@ impl HomeView {
                         .border_color(theme::glass_border())
                         .bg(theme::white_alpha(0.03))
                         .child(div().size(px(48.)).flex_shrink_0().children(face))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(theme::text()).child(name.clone()))
+                        .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(theme::text()).child(name.clone()))
                 }))
                 .into_any_element()
         };

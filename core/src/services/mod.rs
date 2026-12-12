@@ -10,6 +10,7 @@ pub mod logs;
 pub mod map;
 pub mod minecraft;
 pub mod modpack;
+pub mod packs;
 pub mod settings;
 pub mod stats;
 pub mod update;

@@ -8,14 +8,15 @@ internal sealed class TitleStrip : Grid
 {
     private readonly Button _back = Icon("", "Назад");
     private readonly Button _pane = Icon("", "Свернуть панель");
-    private readonly AutoSuggestBox _search = new()
+    private readonly Button _search = new()
     {
-        PlaceholderText = "Поиск и команды · Ctrl+K",
-        QueryIcon = new SymbolIcon(Symbol.Find),
         Width = 340,
         HorizontalAlignment = HorizontalAlignment.Center,
+        HorizontalContentAlignment = HorizontalAlignment.Left,
         VerticalAlignment = VerticalAlignment.Center,
     };
+
+    private Func<Task>? _open;
 
     private readonly Button _bell = Icon("\uEA8F", "Уведомления");
     private readonly InfoBadge _badge = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
@@ -59,6 +60,10 @@ internal sealed class TitleStrip : Grid
         bell.Children.Add(_bell);
         bell.Children.Add(_badge);
 
+        _search.Content = Ui.Row(10, Art.Icon("\uE721", 14), Ui.Text("Поиск и команды · Ctrl+K", 12, dim: true));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, "Поиск и команды");
+        _search.Click += (_, _) => OpenPalette();
+
         var left = Ui.Row(4, _back, _pane);
         Add(left, 0);
         Add(drag, 1);
@@ -67,28 +72,17 @@ internal sealed class TitleStrip : Grid
         Add(bell, 3);
     }
 
-    public void Attach(Action back, Action pane, IReadOnlyList<(string Title, Action Run)> commands)
+    public void Attach(Action back, Action pane, IReadOnlyList<(string Title, string Glyph, Action Run)> commands)
     {
         _back.Click += (_, _) => back();
         _pane.Click += (_, _) => pane();
-        IEnumerable<string> Match() => commands.Select(c => c.Title)
-            .Where(t => t.Contains(_search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase));
-        _search.TextChanged += (_, _) => _search.ItemsSource = Match().ToList();
-        _search.GotFocus += (_, _) =>
-        {
-            _search.ItemsSource = Match().ToList();
-            _search.IsSuggestionListOpen = true;
-        };
-        _search.QuerySubmitted += (_, e) =>
-        {
-            var chosen = e.ChosenSuggestion as string ?? Match().FirstOrDefault();
-            _search.Text = "";
-            _search.IsSuggestionListOpen = false;
-            commands.FirstOrDefault(c => c.Title == chosen).Run?.Invoke();
-        };
+        _open = () => CommandPalette.ShowAsync(XamlRoot, ActualTheme, commands);
     }
 
-    public void FocusSearch() => _search.Focus(FocusState.Keyboard);
+    public void OpenPalette()
+    {
+        if (_search.Visibility == Visibility.Visible) _ = _open?.Invoke();
+    }
 
     public bool Bare
     {

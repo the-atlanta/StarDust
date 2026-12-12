@@ -16,27 +16,25 @@ use crate::{
 
 /// Растеризовать аврору под размер окна (координаты - как vw/vh в CSS).
 ///
-/// Воспринимаемая скорость: градиент рисуется в половинном разрешении
-/// (это плавный градиент - визуально не отличается), а результат кешируется
-/// на диск по размеру окна: повторные запуски декодируют PNG вместо
-/// пересчёта каждого пикселя (в debug это ~1.9с на каждый старт).
+/// Считается в полном разрешении: в половинном звёзды вставали мимо своих мест
+/// на 1-2px и расплывались вдвое. Результат кешируется на диск по размеру окна.
 pub fn render_aurora(size: Size<Pixels>) -> Arc<Image> {
     let width = f32::from(size.width).round().max(1.) as u32;
     let height = f32::from(size.height).round().max(1.) as u32;
 
     let (look, accent) = theme::appearance();
     let custom = if accent == 2 { format!("-{:06x}", theme::custom_hex()) } else { String::new() };
-    let name = format!("aurora2-{width}x{height}-{look}{accent}{custom}.png");
+    let name = format!("aurora3-{width}x{height}-{look}{accent}{custom}.png");
     let cache_path = crate::skin::cache_dir().join(name);
     if let Ok(bytes) = std::fs::read(&cache_path) {
         if let Ok(decoded) = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png) {
-            if decoded.width() == width / 2 && decoded.height() == height / 2 {
+            if decoded.width() == width && decoded.height() == height {
                 return Arc::new(Image::from_bytes(gpui::ImageFormat::Png, bytes));
             }
         }
     }
 
-    let png = aurora_bitmap((width / 2).max(1), (height / 2).max(1)).encode_png();
+    let png = aurora_bitmap(width, height).encode_png();
     if std::fs::create_dir_all(cache_path.parent().unwrap_or(std::path::Path::new("."))).is_ok() {
         let _ = std::fs::write(&cache_path, &png);
     }
@@ -174,15 +172,15 @@ fn paint_stars(bitmap: &mut Bitmap) {
     ];
     for (count, seed, color) in layers {
         for star in make_stars(count, seed) {
-            let cx = star.x / 100. * w;
-            let cy = star.y / 100. * h;
-            // Холст вдвое меньше окна: CSS-размеры (точка 1px + spread) делим на два.
-            let core = (0.5 + star.size / 2.) / 2.;
-            let blur = star.opacity / 2.;
-            let reach = core + blur * 2. + 1.;
-            for dy in -(reach.ceil() as i32)..=(reach.ceil() as i32) {
-                for dx in -(reach.ceil() as i32)..=(reach.ceil() as i32) {
-                    let distance = ((dx * dx + dy * dy) as f32).sqrt();
+            // Тень CSS от точки 1x1 со spread: центр в +0.5, радиус 0.5 + size/2.
+            let x = star.x / 100. * w + 0.5;
+            let y = star.y / 100. * h + 0.5;
+            let core = 0.5 + star.size / 2.;
+            let blur = star.opacity;
+            let reach = (core + blur + 1.).ceil() as i32;
+            for py in (y as i32 - reach)..=(y as i32 + reach) {
+                for px in (x as i32 - reach)..=(x as i32 + reach) {
+                    let distance = ((px as f32 + 0.5 - x).powi(2) + (py as f32 + 0.5 - y).powi(2)).sqrt();
                     let falloff = if blur > 0.01 {
                         ((core + blur - distance) / (2. * blur)).clamp(0., 1.)
                     } else if distance <= core {
@@ -195,8 +193,8 @@ fn paint_stars(bitmap: &mut Bitmap) {
                     }
                     let alpha = color[3] as f32 * falloff;
                     bitmap.blend(
-                        cx as i32 + dx,
-                        cy as i32 + dy,
+                        px,
+                        py,
                         [color[0], color[1], color[2], alpha as u8],
                     );
                 }

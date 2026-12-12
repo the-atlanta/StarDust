@@ -231,6 +231,7 @@ impl ModpackService for ModpackServiceImpl {
                 kind,
                 path: file.path.clone(),
                 in_manifest: true,
+                icon_png: Vec::new(),
             });
         }
         for disk in self.core.actor.list_pack_files_on_disk(&key).await {
@@ -243,9 +244,13 @@ impl ModpackService for ModpackServiceImpl {
                 kind: disk.kind,
                 path: disk.path,
                 in_manifest: false,
+                icon_png: Vec::new(),
             });
         }
         files.sort_by(|a, b| a.path.cmp(&b.path));
+        for file in &mut files {
+            file.icon_png = self.core.actor.pack_icon(&key, &file.path).await;
+        }
         Ok(Response::new(ListPackFilesResponse { files }))
     }
 

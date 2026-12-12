@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, open, readFile, stat, writeFile } from "node:fs/promises";
 import { createReadStream } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { serve } from "./dashboard.mjs";
 import { createInterface } from "node:readline";
@@ -146,7 +147,8 @@ async function lane(n) {
     const skin = skins[n % (skins.length || 1)];
     let state = skin ? { ...next.value, id: `${next.value.id}-${skin.name}`, skinPath: skin.path } : next.value;
     const kind = acts[turn % acts.length];
-    if (kind !== "none") state = { ...state, id: `${state.id}-${kind}`, act: { kind, n: Math.floor(turn / acts.length) + n } };
+    if (kind !== "none") state = { ...state, id: `${state.id}-${kind}`, // Цель действия зависит только от самого состояния: тогда прогоны сравнимы по id.
+      act: { kind, n: createHash("md5").update(state.id).digest().readUInt32BE(0) } };
     turn++;
     if (done.has(state.id)) continue;
     // Отсчёт скорости - с первой пары, без запуска приложений.
