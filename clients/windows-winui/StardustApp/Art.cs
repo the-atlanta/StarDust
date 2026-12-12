@@ -23,15 +23,20 @@ internal static class Art
 
     public static FontIcon Icon(string glyph, double size = 16) => new() { Glyph = glyph, FontSize = size };
 
-    /// <summary>Голова игрока; пока не пришла (или нет) — скруглённая заглушка.</summary>
+    /// <summary>Голова игрока как на маке: аватар с сайта сервера, иначе голова
+    /// скина, а пока нет ни того ни другого — кружок с первой буквой.</summary>
     public static Border Head(CoreClient api, string username, double size)
     {
+        var letter = Ui.Text(username.Length > 0 ? username[..1].ToUpperInvariant() : "?", size * 0.45, bold: true, dim: true);
+        letter.HorizontalAlignment = HorizontalAlignment.Center;
+        letter.VerticalAlignment = VerticalAlignment.Center;
         var frame = new Border
         {
             Width = size,
             Height = size,
-            CornerRadius = WinStyle.Radius(4),
+            CornerRadius = new CornerRadius(size / 2),
             Background = Ui.Res("SubtleFillColorSecondaryBrush"),
+            Child = letter,
         };
         _ = Fill(frame, api, username, (uint)size * 2);
         return frame;
@@ -39,15 +44,31 @@ internal static class Art
 
     private static async Task Fill(Border frame, CoreClient api, string username, uint pixels)
     {
+        var png = await Try(async () => (await api.Stats.GetPlayerAvatarAsync(new GetPlayerAvatarRequest { Username = username })).Png.ToByteArray())
+            ?? await Try(async () => (await api.Assets.GetPlayerSkinAsync(new GetPlayerSkinRequest { Username = username, HeadOnly = true })).SkinPng.ToByteArray());
+        if (png is null) return;
         try
         {
-            var skin = await api.Assets.GetPlayerSkinAsync(new GetPlayerSkinRequest { Username = username, HeadOnly = true });
-            if (skin.SkinPng.Length == 0) return;
-            frame.Child = new Image { Source = await Pixelated(skin.SkinPng.ToByteArray(), pixels) };
+            var source = await Pixelated(png, pixels);
+            frame.CornerRadius = WinStyle.Radius(4);
+            frame.Child = new Image { Source = source };
         }
         catch (Exception)
         {
-            // Головы нет — остаётся заглушка.
+            // Картинка не разобралась — остаётся буква.
+        }
+    }
+
+    private static async Task<byte[]?> Try(Func<Task<byte[]>> load)
+    {
+        try
+        {
+            var bytes = await load();
+            return bytes.Length > 0 ? bytes : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

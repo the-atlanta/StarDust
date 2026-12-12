@@ -123,11 +123,9 @@ public sealed partial class MainWindow : Window
             if (session.Authenticated) ShowMain();
             else ShowLogin();
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            var panel = Splash("Локальное ядро Stardust недоступно.");
-            panel.Children.Add(Ui.Button("Повторить", StartAsync, accent: true));
-            Show(panel);
+            ShowCoreDown(error);
         }
         if (Shots.Requested is { } folder) await Shots.RunAsync(this, folder);
     }
@@ -142,6 +140,15 @@ public sealed partial class MainWindow : Window
         panel.HorizontalAlignment = HorizontalAlignment.Center;
         panel.VerticalAlignment = VerticalAlignment.Center;
         return panel;
+    }
+
+    public void ShowCoreDown(Exception error)
+    {
+        var reason = error is Grpc.Core.RpcException rpc ? rpc.StatusCode.ToString() : error.GetType().Name;
+        Show(new CoreDownView(this, string.Join('\n',
+            $"{DateTime.Now:HH:mm:ss} нет ответа от ядра ({reason})",
+            $"адрес: {CoreProcess.Address}",
+            $"программа ядра: {CoreProcess.Find() ?? "не найдена рядом с лаунчером"}")));
     }
 
     public void ShowLogin() => Show(new LoginView(this));

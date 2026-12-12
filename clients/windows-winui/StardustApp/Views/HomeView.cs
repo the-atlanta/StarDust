@@ -100,6 +100,7 @@ internal sealed class HomeView : PageView
             "sync.planning" => "Считаем, что скачать",
             "syncing" or "sync.downloading" => "Скачиваем файлы",
             "launch.checking_env" => "Проверяем окружение",
+            _ when s.Phase.EndsWith("preparing_runtime") => "Готовим Java и файлы игры (это долго)",
             "launch.starting_process" => "Запускаем игру",
             _ => s.Phase[(s.Phase.LastIndexOf('.') + 1)..].Replace('_', ' '),
         };

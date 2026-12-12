@@ -62,6 +62,10 @@ internal abstract class PageView : Grid
         {
             await LoadAsync();
         }
+        catch (Grpc.Core.RpcException error) when (generation == _generation && error.StatusCode == Grpc.Core.StatusCode.Unavailable)
+        {
+            Shell.ShowCoreDown(error);
+        }
         catch (Exception error) when (generation == _generation)
         {
             Add(Ui.Info(InfoBarSeverity.Error, "Не удалось загрузить", ErrorText.Of(error)));

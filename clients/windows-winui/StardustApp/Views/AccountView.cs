@@ -8,8 +8,6 @@ namespace Stardust.App.Views;
 /// <summary>Аккаунт как на маке: модель слева, личность справа, ниже «На сервере».</summary>
 internal sealed class AccountView : PageView
 {
-    private const int Frames = 24;
-
     public AccountView(MainWindow shell) : base(shell, "Аккаунт") { }
 
     protected override async Task LoadAsync()
@@ -40,8 +38,7 @@ internal sealed class AccountView : PageView
             Shell.ShowLogin();
         }));
 
-        var model = new Image { Width = 208, Height = 280 };
-        var turn = new Slider { Minimum = 0, Maximum = Frames - 1, Width = 200 };
+        var model = new PlayerModel(Api, 208, 280);
         var name = Ui.Text(profile.Username, 20, bold: true);
         name.HorizontalAlignment = HorizontalAlignment.Center;
         var wardrobe = Ui.Button("Гардероб…", async () =>
@@ -50,7 +47,7 @@ internal sealed class AccountView : PageView
             await ReloadAsync();
         });
         wardrobe.HorizontalAlignment = HorizontalAlignment.Center;
-        var card = Ui.Card(Ui.Col(8, model, turn, name, wardrobe));
+        var card = Ui.Card(Ui.Col(8, model, name, wardrobe));
         card.Width = 240;
         card.VerticalAlignment = VerticalAlignment.Top;
         var columns = new Grid { ColumnSpacing = 20 };
@@ -73,7 +70,7 @@ internal sealed class AccountView : PageView
             Grid.SetColumnSpan(card, narrow ? 2 : 1);
             card.HorizontalAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         };
-        _ = Model(model, turn, Leaving.Token);
+        _ = model.LoadAsync();
         await AddStats(profile);
     }
 
@@ -128,35 +125,5 @@ internal sealed class AccountView : PageView
         var card = Ui.Card(Ui.Col(2, Ui.Text(value, 22, bold: true), Ui.Text(title, 12, dim: true)));
         card.MinWidth = 160;
         return card;
-    }
-
-    private async Task Model(Image view, Slider turn, CancellationToken leaving)
-    {
-        var frames = new byte[Frames][];
-        turn.ValueChanged += async (_, e) =>
-        {
-            if (frames[(int)e.NewValue] is { } png) view.Source = await Ui.Png(png);
-        };
-        try
-        {
-            using var call = Api.Account.RenderTurntable(new RenderTurntableRequest
-            {
-                Frames = Frames,
-                Player = new RenderPlayerRequest { Width = 480, Height = 640 },
-            });
-            while (await call.ResponseStream.MoveNext(leaving))
-            {
-                var frame = call.ResponseStream.Current;
-                if (frame.Index >= Frames) continue;
-                frames[frame.Index] = frame.Png.ToByteArray();
-                if (frame.Index == (int)turn.Value) view.Source = await Ui.Png(frames[frame.Index]);
-            }
-        }
-        catch (Exception) when (leaving.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            turn.Visibility = view.Visibility = Visibility.Collapsed;
-            if (view.Parent is Panel panel) panel.Children.Add(Ui.Text("3D-модель недоступна.", dim: true));
-        }
     }
 }

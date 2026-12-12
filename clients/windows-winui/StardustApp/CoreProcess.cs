@@ -38,7 +38,7 @@ internal static class CoreProcess
     private static async Task<VersionInfo> Probe(CoreClient api) =>
         await api.Core.GetVersionAsync(new Empty(), deadline: DateTime.UtcNow.AddSeconds(3));
 
-    private static string? Find()
+    public static string? Find()
     {
         var configured = Environment.GetEnvironmentVariable("STARDUST_CORE_PATH");
         if (File.Exists(configured)) return configured;

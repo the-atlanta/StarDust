@@ -17,47 +17,13 @@ internal static class Wardrobe
     {
         var api = shell.Api;
         byte[]? candidate = null;
-        var closed = new CancellationTokenSource();
-        var render = new CancellationTokenSource();
 
-        var model = new Image { Width = 220, Height = 290 };
+        var model = new PlayerModel(api, 220, 290);
         var pose = new ComboBox { ItemsSource = new[] { "Стоя", "Руки скрещены", "Победа" }, SelectedIndex = 0, Width = 220 };
         var cape = new ToggleSwitch { IsOn = true, OnContent = "Плащ", OffContent = "Плащ" };
         var arms = new ComboBox { ItemsSource = new[] { "Широкие руки", "Тонкие руки" }, SelectedIndex = 0, Width = 220 };
         var note = Ui.Text("", 12, dim: true);
-        var missing = Ui.Text("", 12, dim: true);
-        missing.Width = 220;
-        missing.HorizontalAlignment = HorizontalAlignment.Center;
-
-        async Task Draw()
-        {
-            render.Cancel();
-            render = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
-            var token = render.Token;
-            var player = new RenderPlayerRequest
-            {
-                Width = 440, Height = 580, YawDegrees = 25,
-                Pose = Poses[pose.SelectedIndex], HideCape = !cape.IsOn,
-            };
-            if (candidate is not null)
-            {
-                player.SkinPng = ByteString.CopyFrom(candidate);
-                player.Model = arms.SelectedIndex == 1 ? SkinModel.Slim : SkinModel.Classic;
-            }
-            try
-            {
-                using var call = api.Account.RenderTurntable(new RenderTurntableRequest { Frames = 1, Player = player });
-                while (await call.ResponseStream.MoveNext(token))
-                    model.Source = await Ui.Png(call.ResponseStream.Current.Png.ToByteArray());
-            }
-            catch (Exception) when (token.IsCancellationRequested) { }
-            catch (Exception error)
-            {
-                // Без модели не держим пустое место и мёртвые переключатели позы.
-                model.Visibility = pose.Visibility = cape.Visibility = Visibility.Collapsed;
-                missing.Text = "Предпросмотр: " + ErrorText.Of(error);
-            }
-        }
+        Task Draw() => model.LoadAsync(Poses[pose.SelectedIndex], !cape.IsOn, candidate, arms.SelectedIndex == 1);
 
         async Task Change(string done, Func<Task> work)
         {
@@ -116,13 +82,12 @@ internal static class Wardrobe
         {
             XamlRoot = root,
             Title = "Гардероб",
-            Content = new ScrollViewer { Content = Ui.Row(20, Ui.Col(8, model, missing, pose, cape), right) },
+            Content = new ScrollViewer { Content = Ui.Row(20, Ui.Col(8, model, pose, cape), right) },
             CloseButtonText = "Готово",
         };
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         _ = Draw();
         await dialog.ShowAsync();
-        closed.Cancel();
     }
 
     private static bool IsSkin(byte[] png)
