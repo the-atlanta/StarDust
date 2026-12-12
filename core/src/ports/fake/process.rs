@@ -167,8 +167,10 @@ impl ProcessRunner for FakeProcessRunner {
         let joined = spec.argv.join(" ");
         let mut st = self.state.lock().expect("FakeProcessRunner mutex отравлен");
         st.captures.push(joined.clone());
+        // Скрипты пишутся с `/`; на Windows argv приходит с `\`.
+        let matchable = joined.replace('\\', "/");
         for (needle, output) in &st.scripts {
-            if joined.contains(needle.as_str()) {
+            if matchable.contains(needle.as_str()) {
                 return Ok((ExitStatus { code: Some(0), signal: None }, output.clone()));
             }
         }

@@ -1429,7 +1429,8 @@ proptest! {
             let modpack = Arc::new(ModpackCore { actor: modpack_actor.clone(), fetcher: fetcher.clone() });
             let runner = Arc::new(FakeProcessRunner::new());
             runner.script_output("bin/java", "openjdk 21.0.3 Temurin");
-            let java_bin = paths.java_runtime_dir("temurin", 21).join("bin/java");
+            let java_bin = paths.java_runtime_dir("temurin", 21)
+                .join(format!("bin/java{}", std::env::consts::EXE_SUFFIX));
             fs.seed_file(&java_bin, b"java".to_vec());
             let java = Arc::new(JavaResolver::with_catalog_entries(
                 fs_dyn.clone(), downloader.clone(), paths.clone(), runner.clone(),

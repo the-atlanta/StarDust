@@ -280,7 +280,8 @@ pub(super) async fn launch_harness(
     }
 
     // Установленная managed-Java 21 (seed до resolve).
-    let java_bin = paths.java_runtime_dir("temurin", 21).join("bin/java");
+    let java_bin = paths.java_runtime_dir("temurin", 21)
+        .join(format!("bin/java{}", std::env::consts::EXE_SUFFIX));
     fs.seed_file(&java_bin, b"java".to_vec());
 
     LaunchHarness { actor: launch_actor, hub, runner, fake, fs, paths, clock, settings }

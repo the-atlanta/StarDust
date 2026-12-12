@@ -11,7 +11,7 @@ fn build_java_zip() -> Vec<u8> {
     {
         let mut zip = zip::ZipWriter::new(Cursor::new(&mut buf));
         let options = zip::write::SimpleFileOptions::default();
-        zip.start_file("jdk-21/bin/java", options).unwrap();
+        zip.start_file(format!("jdk-21/bin/java{}", std::env::consts::EXE_SUFFIX), options).unwrap();
         zip.write_all(b"fake-java-binary").unwrap();
         zip.finish().unwrap();
     }
@@ -213,4 +213,11 @@ async fn provider_vendor_without_catalog_is_honest_error() {
     }
     let bad = resolver.resolve_with_provider(21, "oracle", None).await.unwrap_err();
     assert_eq!(bad.code, "java.bad_provider");
+}
+
+#[cfg(windows)]
+#[test]
+fn archive_entry_with_drive_letter_is_rejected() {
+    assert!(super::search::validate_archive_entry("C:/evil.dll").is_err());
+    assert!(super::search::validate_archive_entry("jdk/bin/java.exe").is_ok());
 }

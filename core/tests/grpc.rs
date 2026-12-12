@@ -1234,7 +1234,8 @@ async fn crash_flow_over_grpc_with_fakes() {
     let modpack = test_modpack(fs.clone(), &paths, &auth, fake.clone(), registry.clone());
     let runner = Arc::new(FakeProcessRunner::new());
     runner.script_output("bin/java", "openjdk 21.0.3 Temurin");
-    let java_bin = paths.java_runtime_dir("temurin", 21).join("bin/java");
+    let java_bin = paths.java_runtime_dir("temurin", 21)
+        .join(format!("bin/java{}", std::env::consts::EXE_SUFFIX));
     std::fs::create_dir_all(java_bin.parent().unwrap()).unwrap();
     std::fs::write(&java_bin, b"java").unwrap();
     let java = test_java(fs.clone(), &paths, fake.clone(), runner.clone());

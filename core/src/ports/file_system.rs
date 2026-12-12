@@ -44,6 +44,14 @@ fn not_found() -> DomainError {
     DomainError::new(ErrorKind::NotFound, "fs.not_found", false)
 }
 
+// Windows не даёт открыть каталог как файл (access denied), а отдельного
+// fsync каталога там нет: rename журналируется самой NTFS.
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) -> Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
 fn sync_dir(dir: &Path) -> Result<()> {
     let dir = if dir.as_os_str().is_empty() {
         Path::new(".")

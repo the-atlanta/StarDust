@@ -86,7 +86,9 @@ pub(crate) async fn extract_zip_bytes(fs: &dyn FileSystem, bytes: &[u8], dest: &
 }
 
 pub(crate) fn validate_archive_entry(name: &str) -> Result<()> {
-    if name.starts_with('/') || name.contains('\\') {
+    // На Windows `join("C:/x")` отбрасывает базовый каталог: запрещаем буквы
+    // дисков (и NTFS-потоки `file:stream`).
+    if name.starts_with('/') || name.contains('\\') || (cfg!(windows) && name.contains(':')) {
         return Err(DomainError::new(ErrorKind::InvalidInput, "java.archive_traversal", false));
     }
     for segment in name.split('/') {

@@ -112,6 +112,7 @@ async fn natives_zip_traversal_rejected_before_extract() {
     let catalog = harness(FakeHttpClient::new(), fs.clone());
     let mut natives = BTreeMap::new();
     natives.insert("linux".to_string(), "natives-linux".to_string());
+    natives.insert("windows".to_string(), "natives-linux".to_string());
     if cfg!(target_os = "macos") {
         natives.insert("osx".to_string(), "natives-linux".to_string());
     }
