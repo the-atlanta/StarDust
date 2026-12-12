@@ -15,9 +15,12 @@ internal sealed class LogsView : PageView
     private readonly ComboBox _level = new() { ItemsSource = new[] { "Все уровни", "DEBUG+", "INFO+", "WARN+", "ERROR" }, SelectedIndex = 0 };
     private readonly TextBox _query = new() { PlaceholderText = "Поиск", Width = 260 };
     private readonly Queue<string> _lines = new();
+    private readonly Queue<LogEntry> _pending = new();
     private readonly ToggleSwitch _follow = new() { IsOn = true, OnContent = "Следить", OffContent = "Следить", MinWidth = 0 };
     private readonly ToggleButton _regex = new() { Content = "Regex" };
     private int _source;
+
+    public override bool Cached => false;
 
     public LogsView(MainWindow shell) : base(shell, "Логи")
     {
@@ -63,7 +66,7 @@ internal sealed class LogsView : PageView
     {
         Add(Toolbar());
         _lines.Clear();
-        var view = new TextBlock
+        var view = new RichTextBlock
         {
             FontFamily = new FontFamily("Cascadia Mono"),
             FontSize = 12,
@@ -80,7 +83,59 @@ internal sealed class LogsView : PageView
         return Task.CompletedTask;
     }
 
-    private async Task Stream(TextBlock view, CancellationToken leaving)
+    /// <summary>Строка как на маке: время и DEBUG приглушены, WARN жёлтый,
+    /// ERROR красный, найденное поиском выделено.</summary>
+    private Microsoft.UI.Xaml.Documents.Paragraph Line(LogEntry e, System.Text.RegularExpressions.Regex? find)
+    {
+        var level = e.Level.ToString().ToUpperInvariant();
+        var color = level switch
+        {
+            "ERROR" => Ui.Res("SystemFillColorCriticalBrush"),
+            "WARN" => Ui.Res("SystemFillColorCautionBrush"),
+            "DEBUG" => Ui.Res("TextFillColorSecondaryBrush"),
+            "TRACE" => Ui.Res("TextFillColorTertiaryBrush"),
+            _ => Ui.Res("TextFillColorPrimaryBrush"),
+        };
+        var paragraph = new Microsoft.UI.Xaml.Documents.Paragraph();
+        void Put(string text, Brush brush, bool found = false)
+        {
+            if (text.Length == 0) return;
+            var run = new Microsoft.UI.Xaml.Documents.Run { Text = text, Foreground = found ? Ui.Res("AccentTextFillColorPrimaryBrush") : brush };
+            if (found) run.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+            paragraph.Inlines.Add(run);
+        }
+        var time = DateTimeOffset.FromUnixTimeMilliseconds(e.TimestampMs).ToLocalTime();
+        Put($"{time:HH:mm:ss.fff} ", Ui.Res("TextFillColorSecondaryBrush"));
+        var rest = $"[{e.Source}] {level} {e.Target}: {e.Message}";
+        var done = 0;
+        foreach (System.Text.RegularExpressions.Match match in find?.Matches(rest).Take(20) ?? [])
+        {
+            if (match.Length == 0) continue;
+            Put(rest[done..match.Index], color);
+            Put(match.Value, color, found: true);
+            done = match.Index + match.Length;
+        }
+        Put(rest[done..], color);
+        return paragraph;
+    }
+
+    private System.Text.RegularExpressions.Regex? Finder()
+    {
+        if (_query.Text.Length == 0) return null;
+        var pattern = _regex.IsChecked == true ? _query.Text : System.Text.RegularExpressions.Regex.Escape(_query.Text);
+        try { return new(pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(50)); }
+        catch (ArgumentException) { return null; }
+    }
+
+    private void Placeholder(RichTextBlock view, string text)
+    {
+        var paragraph = new Microsoft.UI.Xaml.Documents.Paragraph();
+        paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = text });
+        view.Blocks.Clear();
+        view.Blocks.Add(paragraph);
+    }
+
+    private async Task Stream(RichTextBlock view, CancellationToken leaving)
     {
         var filter = new LogFilter();
         if (_level.SelectedIndex > 0) filter.MinLevel = (LogLevel)_level.SelectedIndex;
@@ -90,20 +145,21 @@ internal sealed class LogsView : PageView
         try
         {
             using var call = Api.Logs.SubscribeLogs(new LogSubscribeRequest { Filter = filter });
-            // Рисуем по таймеру: пачка повтора не тормозит окно, а хвост не теряется.
-            var dirty = false;
-            var empty = "Строк с такими фильтрами пока нет.";
-            view.Text = empty;
+            // Рисуем по таймеру и дописываем только новое: окно не тормозит.
+            var find = Finder();
+            var fresh = true;
+            _pending.Clear();
+            Placeholder(view, "Строк с такими фильтрами пока нет.");
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(250);
             timer.Tick += (_, _) =>
             {
-                if (leaving.IsCancellationRequested) timer.Stop();
-                else if (dirty)
-                {
-                    dirty = false;
-                    view.Text = string.Join(Environment.NewLine, _lines);
-                }
+                if (leaving.IsCancellationRequested) { timer.Stop(); return; }
+                if (_pending.Count == 0) return;
+                if (fresh) view.Blocks.Clear();
+                fresh = false;
+                while (_pending.TryDequeue(out var next)) view.Blocks.Add(Line(next, find));
+                while (view.Blocks.Count > Keep) view.Blocks.RemoveAt(0);
             };
             timer.Start();
             while (await call.ResponseStream.MoveNext(leaving))
@@ -112,13 +168,14 @@ internal sealed class LogsView : PageView
                 var time = DateTimeOffset.FromUnixTimeMilliseconds(e.TimestampMs).ToLocalTime();
                 _lines.Enqueue($"{time:HH:mm:ss.fff} [{e.Source}] {e.Level.ToString().ToUpperInvariant()} {e.Target}: {e.Message}");
                 if (_lines.Count > Keep) _lines.Dequeue();
-                dirty = true;
+                _pending.Enqueue(e);
+                if (_pending.Count > Keep) _pending.Dequeue();
             }
         }
         catch (Exception) when (leaving.IsCancellationRequested) { }
         catch (Exception error)
         {
-            view.Text = Stardust.Client.ErrorText.Of(error);
+            Placeholder(view, Stardust.Client.ErrorText.Of(error));
         }
     }
 }

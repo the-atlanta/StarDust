@@ -13,7 +13,10 @@ use crate::services::error_map::domain_to_status;
 use crate::error::{DomainError, ErrorKind};
 
 #[derive(Clone, Default)]
-pub struct DemoAssetsService;
+pub struct DemoAssetsService {
+    /// Если игра уже скачана, значки предметов берём из неё.
+    pub root: std::path::PathBuf,
+}
 
 fn demo_skin_png() -> Vec<u8> {
     let (w, h) = (64usize, 64usize);
@@ -95,7 +98,8 @@ impl AssetsService for DemoAssetsService {
             )));
         }
         Ok(Response::new(GetItemIconResponse {
-            png: demo_item_png(&req.item_id),
+            png: crate::assets::game_files::item_texture(&self.root, &req.version, &req.item_id)
+                .unwrap_or_else(|| demo_item_png(&req.item_id)),
             placeholder: None,
             source: AssetSource::Demo as i32,
         }))

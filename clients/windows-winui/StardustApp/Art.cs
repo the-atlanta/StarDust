@@ -42,11 +42,15 @@ internal static class Art
         return frame;
     }
 
+    // Головы почти не меняются: спрашиваем ядро раз за запуск.
+    private static readonly Dictionary<string, byte[]> Heads = [];
+
     private static async Task Fill(Border frame, CoreClient api, string username, uint pixels)
     {
-        var png = await Try(async () => (await api.Stats.GetPlayerAvatarAsync(new GetPlayerAvatarRequest { Username = username })).Png.ToByteArray())
+        var png = Heads.GetValueOrDefault(username) ?? await Try(async () => (await api.Stats.GetPlayerAvatarAsync(new GetPlayerAvatarRequest { Username = username })).Png.ToByteArray())
             ?? await Try(async () => (await api.Assets.GetPlayerSkinAsync(new GetPlayerSkinRequest { Username = username, HeadOnly = true })).SkinPng.ToByteArray());
         if (png is null) return;
+        Heads[username] = png;
         try
         {
             var source = await Pixelated(png, pixels);
@@ -73,7 +77,7 @@ internal static class Art
     }
 
     /// <summary>Увеличение без размытия: у WinUI Image нет nearest-neighbor.</summary>
-    private static async Task<WriteableBitmap> Pixelated(byte[] png, uint size)
+    public static async Task<WriteableBitmap> Pixelated(byte[] png, uint size)
     {
         using var stream = new InMemoryRandomAccessStream();
         await stream.WriteAsync(png.AsBuffer());

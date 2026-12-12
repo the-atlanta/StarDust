@@ -26,6 +26,7 @@ internal sealed class SettingsView : PageView
             if (java.Count == 0) Add(Ui.Text("Пока нет: ядро скачает нужную при запуске.", dim: true));
             foreach (var runtime in java)
                 Add(Ui.Card(Ui.Col(2, Ui.Text($"{runtime.Vendor} {runtime.VersionString}"), Ui.Text(runtime.Path, 12, dim: true))));
+            await AddDeveloper();
             return;
         }
         var s = await Api.Settings.GetSettingsAsync(new Empty());
@@ -43,6 +44,28 @@ internal sealed class SettingsView : PageView
             new[] { "none", "system", "builtin", "builtin_socks" }, v => new SettingsPatch { ProxyType = v }));
         Add(Toggle("\uE896", "Подгружать выключенные моды", "Быстрее переключать, нужно больше места",
             s.PreloadDisabledMods, v => new SettingsPatch { PreloadDisabledMods = v }));
+    }
+
+    /// <summary>Режим разработчика, как на маке: сводка одним текстом и копирование.</summary>
+    private async Task AddDeveloper()
+    {
+        var toggle = new ToggleSwitch { IsOn = DeveloperInfo.Enabled, MinWidth = 90, OnContent = "Вкл", OffContent = "Выкл" };
+        toggle.Toggled += (_, _) => { DeveloperInfo.Enabled = toggle.IsOn; _ = ReloadAsync(); };
+        Add(Ui.Setting("\uEC7A", "Режим разработчика", Ui.Text("Сведения о лаунчере, ядре и сборке", 12, dim: true), toggle));
+        if (!toggle.IsOn) return;
+        var dump = await DeveloperInfo.TextAsync(Shell);
+        var text = Ui.Text(dump, 12);
+        text.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono");
+        text.IsTextSelectionEnabled = true;
+        var copy = new Button { Content = "Скопировать", HorizontalAlignment = HorizontalAlignment.Right };
+        copy.Click += (_, _) =>
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(dump);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            Notify.Toast("Скопировано");
+        };
+        Add(Ui.Card(Ui.Col(8, text, copy)));
     }
 
     private static string Label(string value) => value switch

@@ -137,7 +137,7 @@ async fn demo_achievements_full_dataset() {
     use crate::proto::achievements_service_server::AchievementsService as _;
     use crate::proto::{AchievementsSource, GetAchievementsRequest};
 
-    let service = super::achievements::DemoAchievementsService;
+    let service = super::achievements::DemoAchievementsService::default();
     let response = service
         .get_achievements(Request::new(GetAchievementsRequest {}))
         .await
@@ -174,7 +174,7 @@ async fn demo_assets_skin_and_item_png_fixtures() {
     use crate::proto::assets_service_server::AssetsService as _;
     use crate::proto::{AssetSource, GetItemIconRequest, GetPlayerSkinRequest, SkinModel};
 
-    let service = super::assets::DemoAssetsService;
+    let service = super::assets::DemoAssetsService::default();
     let skin = service
         .get_player_skin(Request::new(GetPlayerSkinRequest {
             username: Some("DemoPlayer".to_string()),

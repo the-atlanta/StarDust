@@ -1,13 +1,17 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Stardust.App.Views;
 
-/// <summary>Ядро недоступно — экран на всё окно, как в макете и на маке:
-/// без ядра не работает ни один раздел, поэтому меню не показываем.</summary>
+/// <summary>Ядро недоступно — как на маке: последние строки диагностики видны
+/// сразу, «Показать всё» разворачивает журнал на месте, без окон поверх.</summary>
 internal sealed class CoreDownView : StackPanel
 {
+    private const double Column = 560;
+    private static readonly List<string> Attempts = [];
+
     public CoreDownView(MainWindow shell, string details)
     {
         Attempts.Add(details.Split('\n')[0]);
@@ -20,61 +24,51 @@ internal sealed class CoreDownView : StackPanel
         var logo = Art.Logo(72);
         var title = Ui.Text("Ядро недоступно", 22, bold: true);
         var text = Ui.Text("Локальное ядро Stardust не отвечает.", dim: true);
-
-        var report = Ui.Text(details, 12);
-        report.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono");
-        report.IsTextSelectionEnabled = true;
-        var copy = new HyperlinkButton { Content = "Скопировать" };
-        copy.Click += (_, _) =>
-        {
-            var package = new DataPackage();
-            package.SetText(details);
-            Clipboard.SetContent(package);
-        };
-        var diagnostics = new Expander
-        {
-            Header = "Диагностика",
-            Content = Ui.Col(8, report, copy),
-            Width = 460,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        };
-
         var retry = Ui.Button("Повторить", shell.StartAsync, accent: true);
-        retry.Width = 280;
-
-        var logs = Ui.Button("Открыть логи", () => ShowLogs(details));
-        logs.Width = 280;
-
-        foreach (var item in new FrameworkElement[] { logo, title, text, diagnostics, retry, logs })
+        retry.Width = 220;
+        foreach (var item in new FrameworkElement[] { logo, title, text, retry })
         {
             item.HorizontalAlignment = HorizontalAlignment.Center;
             Children.Add(item);
         }
+        Children.Add(Diagnostics(details));
     }
 
-    private static readonly List<string> Attempts = [];
-
-    private async Task ShowLogs(string details)
+    private static StackPanel Diagnostics(string details)
     {
-        var text = "Лаунчер:\n" + string.Join('\n', Attempts) + "\n\nЯдро (core.log):\n" + CoreTail();
-        var view = Ui.Text(text, 12);
-        view.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono");
+        var full = details + "\n\nПопытки лаунчера:\n" + string.Join('\n', Attempts) + "\n\ncore.log:\n" + CoreTail();
+        var view = Ui.Text(details, 11, dim: true);
+        view.FontFamily = new FontFamily("Cascadia Mono");
         view.IsTextSelectionEnabled = true;
-        var dialog = new ContentDialog
+        var box = new Border
         {
-            XamlRoot = XamlRoot,
-            Title = "Логи",
-            Content = new ScrollViewer { Content = view, Height = 360 },
-            PrimaryButtonText = "Скопировать",
-            CloseButtonText = "Закрыть",
+            Child = new ScrollViewer { Content = view, MaxHeight = 220, Padding = new Thickness(12) },
+            CornerRadius = WinStyle.Radius(10),
+            Background = Ui.Res("SubtleFillColorSecondaryBrush"),
         };
-        dialog.Resources["ContentDialogMaxWidth"] = 820.0;
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+
+        var all = false;
+        var toggle = new HyperlinkButton { Content = "Показать всё" };
+        toggle.Click += (_, _) =>
+        {
+            all = !all;
+            view.Text = all ? full : details;
+            toggle.Content = all ? "Свернуть" : "Показать всё";
+        };
+        var copy = new HyperlinkButton { Content = "Скопировать" };
+        copy.Click += (_, _) =>
         {
             var package = new DataPackage();
-            package.SetText(text);
+            package.SetText(full);
             Clipboard.SetContent(package);
-        }
+        };
+
+        var caption = Ui.Text("Диагностика", 12, bold: true, dim: true);
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        var panel = Ui.Col(4, Ui.Split(caption, Ui.Row(8, toggle, copy)), box);
+        panel.Width = Column;
+        panel.Margin = new Thickness(0, 12, 0, 0);
+        return panel;
     }
 
     /// <summary>Хвост файла, который пишет ядро (секреты оно вырезает само).</summary>
@@ -87,7 +81,7 @@ internal sealed class CoreDownView : StackPanel
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             stream.Seek(-Math.Min(stream.Length, 32 * 1024), SeekOrigin.End);
-            return string.Join('\n', new StreamReader(stream).ReadToEnd().Split('\n').Skip(1).TakeLast(150));
+            return string.Join('\n', new StreamReader(stream).ReadToEnd().Split('\n').Skip(1).TakeLast(100));
         }
         catch (IOException)
         {

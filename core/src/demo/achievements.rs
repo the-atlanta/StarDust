@@ -14,7 +14,10 @@ use crate::proto::{
 };
 
 #[derive(Clone, Default)]
-pub struct DemoAchievementsService;
+pub struct DemoAchievementsService {
+    /// Папка данных: оттуда берём названия предметов скачанной игры.
+    pub root: std::path::PathBuf,
+}
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -137,7 +140,7 @@ fn to_item(raw: &RawItem) -> AchievementItem {
         .clone()
         .unwrap_or_default()
         .into_iter()
-        .map(|r| AchievementRewardItem { id: r.id, count: r.count })
+        .map(|r| AchievementRewardItem { id: r.id, count: r.count, name: String::new() })
         .collect();
     let criteria_count = raw.criteria_summary.as_ref().and_then(|c| c.count).filter(|c| *c > 0);
     let (progress_current, progress_total) = match criteria_count {
@@ -185,7 +188,13 @@ impl AchievementsService for DemoAchievementsService {
         _request: Request<GetAchievementsRequest>,
     ) -> Result<Response<AchievementsResponse>, Status> {
         Ok(Response::new(AchievementsResponse {
-            items: fixture().clone(),
+            items: {
+                let mut items = fixture().clone();
+                for reward in items.iter_mut().flat_map(|i| i.reward_items.iter_mut()) {
+                    reward.name = crate::assets::game_files::item_name(&self.root, &reward.id);
+                }
+                items
+            },
             source: AchievementsSource::Demo as i32,
             unavailable_reason: String::new(),
         }))

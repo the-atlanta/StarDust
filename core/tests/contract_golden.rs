@@ -136,6 +136,7 @@ fn mod_choices_response_matches_golden() {
             present: false,
             size_bytes: None,
             description: String::new(),
+            icon_png: Vec::new(),
         }],
     };
     assert_eq!(to_hex(&msg.encode_to_vec()), golden("mod_choices_response"));
@@ -263,6 +264,7 @@ fn achievement_item_roundtrip() {
         reward_items: vec![stardust_core::proto::AchievementRewardItem {
             id: "minecraft:elytra".to_string(),
             count: 1,
+            name: String::new(),
         }],
     };
     let back = AchievementItem::decode(&item.encode_to_vec()[..]).expect("decode");

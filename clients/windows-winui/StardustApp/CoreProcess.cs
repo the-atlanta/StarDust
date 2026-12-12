@@ -16,23 +16,25 @@ internal static class CoreProcess
 
     public static async Task<VersionInfo> EnsureAsync(CoreClient api)
     {
-        try
-        {
-            return await Probe(api);
-        }
-        catch (Exception) when (Find() is { } exe)
+        // Отказ соединения на localhost в Windows занимает секунды, поэтому
+        // сначала смотрим, слушает ли кто-то порт, и только потом стучимся.
+        if (Listening() || Find() is not { } exe) return await Probe(api);
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STARDUST_SERVER_URL")))
                 start.Environment["STARDUST_SERVER_URL"] = "https://admin.zeragorn.xyz";
             Process.Start(start);
-            for (var attempt = 0; ; attempt++)
-            {
-                await Task.Delay(500);
-                try { return await Probe(api); }
-                catch (Exception) when (attempt < 30) { }
-            }
+            for (var attempt = 0; attempt < 900 && !Listening(); attempt++)
+                await Task.Delay(100);
+            return await Probe(api);
         }
+    }
+
+    private static bool Listening()
+    {
+        var port = new Uri(Address).Port;
+        return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
+            .GetActiveTcpListeners().Any(endpoint => endpoint.Port == port);
     }
 
     private static async Task<VersionInfo> Probe(CoreClient api) =>

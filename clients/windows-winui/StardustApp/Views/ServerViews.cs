@@ -74,6 +74,8 @@ internal sealed class NewsView : PageView
 /// <summary>Карта: WebView2 поверх локального прокси ядра.</summary>
 internal sealed class MapView : PageView
 {
+    public override bool Cached => false;
+
     public MapView(MainWindow shell) : base(shell, "Карта") { }
 
     protected override async Task LoadAsync()
@@ -85,9 +87,26 @@ internal sealed class MapView : PageView
                 ? "В демо-режиме карта не открывается." : Stardust.Client.ErrorText.OfCode(map.UnavailableReason)));
             return;
         }
-        var web = new WebView2 { Height = 560, HorizontalAlignment = HorizontalAlignment.Stretch };
-        Add(web);
+        var address = new Uri(map.ProxyUrl);
+        var web = new WebView2();
+        Button Tool(string glyph, string tip, Action action)
+        {
+            var button = new Button { Content = Art.Icon(glyph), CornerRadius = WinStyle.Radius(8) };
+            button.Click += (_, _) => action();
+            ToolTipService.SetToolTip(button, tip);
+            return button;
+        }
+        var tools = Ui.Row(8,
+            Tool("\uE72C", "Перезагрузить карту", () => web.Source = address),
+            Tool("\uE8A7", "Открыть в браузере", () => _ = Windows.System.Launcher.LaunchUriAsync(address)));
+        tools.HorizontalAlignment = HorizontalAlignment.Left;
+        tools.VerticalAlignment = VerticalAlignment.Bottom;
+        tools.Margin = new Thickness(12);
+        var whole = new Grid();
+        whole.Children.Add(web);
+        whole.Children.Add(tools);
+        Cover(whole);
         await web.EnsureCoreWebView2Async();
-        web.Source = new Uri(map.ProxyUrl);
+        web.Source = address;
     }
 }

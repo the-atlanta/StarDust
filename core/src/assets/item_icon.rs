@@ -116,6 +116,10 @@ impl ItemIconResolver {
                 }
             }
         }
+        // Текстур предметов в индексе ассетов нет — они внутри jar версии.
+        if let Some(png) = super::game_files::item_texture(&self.paths.root, version, item_id) {
+            return Ok(IconOutcome { png: Some(png), placeholder: None, source: AssetSource::Cache });
+        }
         Ok(IconOutcome {
             png: None,
             placeholder: Some("not_found".to_string()),

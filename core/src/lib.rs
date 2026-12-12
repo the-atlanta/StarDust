@@ -77,6 +77,11 @@ pub async fn serve_with_listener(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Диагноз смерти ядра: panic-hook пишет last-exit.json в data_dir.
     crate::logs::set_global_hub(deps.logs.clone());
+    crate::modpack::icons::init(
+        deps.backend.clone(),
+        Arc::new(crate::ports::file_system::RealFileSystem),
+        deps.paths.root.clone(),
+    );
     crate::diagnostics::last_exit::install_panic_hook(deps.paths.root.clone(), deps.logs.clone());
     // Супервизор лаунчеров: пути вариантов — из env-конфига ядра, не от клиента.
     let launcher_service = LauncherServiceImpl::from_deps(deps.registry.clone(), deps.launch.clone(), &deps.paths.root);
@@ -146,8 +151,10 @@ pub async fn serve_with_listener(
             )))
             .add_service(MapServiceServer::new(demo::map::DemoMapService))
             .add_service(services::launcher::launcher_server(launcher_service))
-            .add_service(AchievementsServiceServer::new(demo::achievements::DemoAchievementsService))
-            .add_service(AssetsServiceServer::new(demo::assets::DemoAssetsService))
+            .add_service(AchievementsServiceServer::new(demo::achievements::DemoAchievementsService {
+                root: deps.paths.root.clone(),
+            }))
+            .add_service(AssetsServiceServer::new(demo::assets::DemoAssetsService { root: deps.paths.root.clone() }))
             .add_service(proto::news_service_server::NewsServiceServer::new(
                 demo::community::DemoNewsService,
             ))

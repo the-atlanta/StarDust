@@ -83,6 +83,7 @@ impl ModpackService for DemoModpackService {
                 present: true,
                 size_bytes: Some(*size),
                 description: description.to_string(),
+                icon_png: Vec::new(),
             })
             .collect();
         Ok(Response::new(ModChoicesResponse {

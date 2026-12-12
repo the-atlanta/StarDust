@@ -386,6 +386,8 @@ message ModChoiceInfo {
   optional uint64 size_bytes = 8;
   // Описание из fabric.mod.json jar; пусто, если не скачан/нет описания.
   string description = 9;
+  // PNG значка из jar мода; пусто, если значка нет или jar не скачан.
+  bytes icon_png = 10;
 }
 
 message ModChoicesResponse {
@@ -655,6 +657,8 @@ message AchievementItem {
 message AchievementRewardItem {
   string id = 1;
   int64 count = 2;
+  // Название из языкового файла игры (ru_ru); пусто, если игра не скачана.
+  string name = 3;
 }
 
 enum AchievementsSource {

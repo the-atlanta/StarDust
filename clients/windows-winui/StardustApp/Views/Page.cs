@@ -7,9 +7,12 @@ namespace Stardust.App.Views;
 /// <summary>Каркас экрана: заголовок и подзаголовок демо, действия, прокрутка, загрузка и ошибка.</summary>
 internal abstract class PageView : Grid
 {
-    private readonly StackPanel _body = new() { Spacing = 12 };
+    private StackPanel _body = new() { Spacing = 12 };
+    private readonly StackPanel _content;
+    private bool _ready;
+    private readonly Border _hero = new();
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    private readonly Border _footer = new() { Padding = new Thickness(28, 0, 28, 20), MaxWidth = Column, Visibility = Visibility.Collapsed };
+    private readonly Border _footer = new() { Padding = new Thickness(28, 0, 28, 16), MaxWidth = Column, Visibility = Visibility.Collapsed };
     private int _generation;
 
     /// <summary>Шире колонка не растёт: на больших мониторах она по центру.</summary>
@@ -19,18 +22,25 @@ internal abstract class PageView : Grid
     protected PageView(MainWindow shell, string title)
     {
         Shell = shell;
-        var content = new StackPanel { Spacing = 14, Padding = new Thickness(28, 20, 28, 20), MaxWidth = Column };
+        var content = _content = new StackPanel { Spacing = 14, Padding = new Thickness(28, 20, 28, 20), MaxWidth = Column };
         if (title.Length > 0)
         {
             var heading = Ui.Col(0, Ui.Text(title, 28, bold: true));
             content.Children.Add(Ui.Split(heading, _actions));
         }
         content.Children.Add(_body);
-        RowDefinitions.Add(new RowDefinition());
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Children.Add(new ScrollViewer { Content = content });
+        // Подвал живёт внутри прокрутки: на коротком экране он у нижнего края,
+        // на длинном идёт после содержимого и ничего не перекрывает.
+        var sheet = new Grid();
+        sheet.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        sheet.RowDefinitions.Add(new RowDefinition());
+        sheet.Children.Add(Ui.Col(0, _hero, content));
+        _footer.VerticalAlignment = VerticalAlignment.Bottom;
         SetRow(_footer, 1);
-        Children.Add(_footer);
+        sheet.Children.Add(_footer);
+        var scroller = new ScrollViewer { Content = sheet };
+        scroller.SizeChanged += (_, e) => sheet.MinHeight = e.NewSize.Height;
+        Children.Add(scroller);
         Loaded += async (_, _) => await ReloadAsync();
     }
 
@@ -40,6 +50,18 @@ internal abstract class PageView : Grid
 
     protected void Action(UIElement element) => _actions.Children.Add(element);
     protected void Add(UIElement element) => _body.Children.Add(element);
+
+    private FrameworkElement? _cover;
+
+    /// <summary>Содержимое на всю вкладку, без прокрутки и полей (карта).</summary>
+    protected void Cover(FrameworkElement element)
+    {
+        _cover = element;
+        Children.Add(element);
+    }
+
+    /// <summary>Шапка от края до края, над колонкой с содержимым.</summary>
+    protected void Hero(UIElement element) => _hero.Child = element;
 
     /// <summary>Блок, прижатый к самому низу экрана.</summary>
     protected void Pin(UIElement element)
@@ -53,14 +75,21 @@ internal abstract class PageView : Grid
         var generation = ++_generation;
         Leaving.Cancel();
         Leaving = new CancellationTokenSource();
-        _body.Children.Clear();
+        // Уже открытую страницу не гасим: новая версия собирается в стороне
+        // и подменяет старую целиком. Крутилка — только в самый первый раз.
+        var shown = _content.Children.OfType<StackPanel>().Last();
+        var body = _body = new StackPanel { Spacing = 12 };
+        if (_cover is not null) Children.Remove(_cover);
+        _cover = null;
         _footer.Child = null;
         _footer.Visibility = Visibility.Collapsed;
         var ring = new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center };
-        _body.Children.Add(ring);
+        if (!_ready) Swap(shown, body);
+        if (!_ready) body.Children.Add(ring);
         try
         {
             await LoadAsync();
+            _ready = generation == _generation;
         }
         catch (Grpc.Core.RpcException error) when (generation == _generation && error.StatusCode == Grpc.Core.StatusCode.Unavailable)
         {
@@ -73,9 +102,19 @@ internal abstract class PageView : Grid
         }
         finally
         {
-            _body.Children.Remove(ring);
+            body.Children.Remove(ring);
+            if (generation == _generation) Swap(shown, body);
         }
     }
+
+    private void Swap(StackPanel shown, StackPanel body)
+    {
+        var at = _content.Children.IndexOf(shown);
+        if (at >= 0) _content.Children[at] = body;
+    }
+
+    /// <summary>Живые страницы (логи, карта) не держим в памяти.</summary>
+    public virtual bool Cached => true;
 
     protected abstract Task LoadAsync();
 

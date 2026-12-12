@@ -113,9 +113,11 @@ impl ModpackService for ModpackServiceImpl {
                 .map_err(domain_to_status)?;
             // Jar читаем только у того, что игрок видит в списке
             // (опциональные моды): название/версию/описание.
-            let (display_name, version, description) = if file.optional {
-                match self.core.actor.jar_meta_full(&key, &file.path).await {
-                    Some(meta) => (meta.name, meta.version, meta.description),
+            let (display_name, version, description, icon_png) = if file.optional {
+                match self.core.actor.jar_meta_full(&key, &file.path).await
+                    .or_else(|| crate::modpack::icons::cached_or_fetch(&info.manifest, file))
+                {
+                    Some(meta) => (meta.name, meta.version, meta.description, meta.icon),
                     None => Default::default(),
                 }
             } else {
@@ -139,6 +141,7 @@ impl ModpackService for ModpackServiceImpl {
                 present,
                 size_bytes,
                 description,
+                icon_png,
             });
         }
         Ok(Response::new(ModChoicesResponse {

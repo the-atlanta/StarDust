@@ -10,6 +10,23 @@ pub struct JarMeta {
     pub name: String,
     pub version: String,
     pub description: String,
+    /// PNG значка из jar; пусто, если его нет или он слишком большой.
+    pub icon: Vec<u8>,
+}
+
+/// Значок крупнее — не значок: в список модов он не идёт.
+const MAX_ICON_BYTES: u64 = 256 * 1024;
+
+/// `icon` — путь или набор `{ "размер": путь }`, берём самый крупный.
+fn icon_path(meta: &serde_json::Value) -> Option<String> {
+    match meta.get("icon")? {
+        serde_json::Value::String(path) => Some(path.clone()),
+        serde_json::Value::Object(sizes) => sizes
+            .iter()
+            .max_by_key(|(size, _)| size.parse::<u32>().unwrap_or(0))
+            .and_then(|(_, path)| path.as_str().map(str::to_string)),
+        _ => None,
+    }
 }
 
 /// Описание в fabric.mod.json бывает строкой или текстовым компонентом
@@ -37,7 +54,14 @@ pub fn read_meta(jar: &[u8]) -> Option<JarMeta> {
         .ok()?;
     let meta: serde_json::Value = serde_json::from_str(&text).ok()?;
     let field = |key: &str| meta.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    let mut icon = Vec::new();
+    if let Some(entry) = icon_path(&meta).and_then(|path| archive.by_name(&path).ok()) {
+        if entry.size() <= MAX_ICON_BYTES && entry.take(MAX_ICON_BYTES).read_to_end(&mut icon).is_err() {
+            icon.clear();
+        }
+    }
     Some(JarMeta {
+        icon,
         name: field("name").or_else(|| field("id"))?,
         version: field("version").unwrap_or_default(),
         description: description_of(&meta),

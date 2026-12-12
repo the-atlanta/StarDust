@@ -3,6 +3,7 @@
 //! кешем ядра по хэшу текстуры; иконки предметов — item_icon.
 
 mod account;
+pub mod game_files;
 pub mod item_icon;
 mod markup;
 pub mod png;

@@ -13,17 +13,18 @@ public sealed partial class MainWindow : Window
     {
         ["home"] = ("Главная", "\uE80F", s => new HomeView(s)),
         ["build"] = ("Сборка", "\uE7B8", s => new BuildView(s)),
-        ["logs"] = ("Логи", "\uE8E4", s => new LogsView(s)),
-        ["map"] = ("Карта", "\uE707", s => new MapView(s)),
         ["rating"] = ("Рейтинг", "\uE9D2", s => new RatingView(s)),
         ["achievements"] = ("Достижения", "\uE734", s => new AchievementsView(s)),
-        ["server"] = ("Сервер", "\uE968", s => new ServerView(s)),
+        ["map"] = ("Карта", "\uE707", s => new MapView(s)),
+        ["server"] = ("Статус", "\uE968", s => new ServerView(s)),
         ["news"] = ("Новости", "\uE789", s => new NewsView(s)),
+        ["logs"] = ("Логи", "\uE8E4", s => new LogsView(s)),
         ["account"] = ("Аккаунт", "\uE77B", s => new AccountView(s)),
         ["settings"] = ("Настройки", "\uE713", s => new SettingsView(s)),
     };
 
     private PageView? _page;
+    private readonly Dictionary<string, PageView> _kept = [];
     private NavigationView? _nav;
     private NavigationViewItem? _account;
     private TitleStrip? _strip;
@@ -37,6 +38,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 780));
+        MinimumSize.Apply(this, 530, 400);
         Api = new CoreClient(CoreProcess.Address);
         Launch = new LaunchSession(Api);
         var find = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
@@ -47,7 +49,7 @@ public sealed partial class MainWindow : Window
         find.Invoked += (_, e) => { _strip?.FocusSearch(); e.Handled = true; };
         Root.KeyboardAccelerators.Add(find);
         Root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
-        string[] sections = ["home", "build", "logs", "map", "rating", "achievements"];
+        string[] sections = ["home", "build", "rating", "achievements", "map", "server"];
         for (var i = 0; i < sections.Length; i++)
         {
             var key = sections[i];
@@ -95,6 +97,7 @@ public sealed partial class MainWindow : Window
     {
         _page?.Close();
         _page = null;
+        _kept.Clear();
         _nav = null;
         Root.Children.Clear();
         Root.RowDefinitions.Clear();
@@ -173,6 +176,9 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = page.Glyph },
             };
             if (key == "account") _account = item;
+            // Группы меню, как в макете.
+            if (key == "rating") nav.MenuItems.Add(new NavigationViewItemHeader { Content = "СООБЩЕСТВО" });
+            if (key == "server") nav.MenuItems.Add(new NavigationViewItemHeader { Content = "СЕРВЕР" });
             if (key is "account" or "settings") nav.FooterMenuItems.Add(item);
             else nav.MenuItems.Add(item);
         }
@@ -192,7 +198,27 @@ public sealed partial class MainWindow : Window
         _strip!.Bare = false;
         _strip.Attach(Back, () => nav.IsPaneOpen = !nav.IsPaneOpen, commands);
         _ = NameAccount(nav);
+        _ = OfferAchievements(nav, commands);
         nav.SelectedItem = nav.MenuItems[0];
+    }
+
+    /// <summary>Как на маке: пока сервер не отдаёт достижения, вкладки нет вовсе.</summary>
+    private async Task OfferAchievements(NavigationView nav, List<(string Title, Action Run)> commands)
+    {
+        var item = nav.MenuItems.OfType<NavigationViewItem>().First(i => (string)i.Tag == "achievements");
+        item.Visibility = Visibility.Collapsed;
+        commands.RemoveAll(c => c.Title == item.Content as string);
+        try
+        {
+            var reply = await Api.Achievements.GetAchievementsAsync(new GetAchievementsRequest());
+            if (reply.Source == AchievementsSource.Unavailable) return;
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        item.Visibility = Visibility.Visible;
+        commands.Add((_pages["achievements"].Title, () => Navigate("achievements")));
     }
 
     /// <summary>Строка аккаунта как на маке: голова скина и ник.</summary>
@@ -201,7 +227,30 @@ public sealed partial class MainWindow : Window
         var session = await Api.Auth.GetSessionAsync(new Empty());
         if (_account is null || session.Profile is null) return;
         _account.Icon = null;
-        _account.Content = Ui.Row(12, Art.Head(Api, session.Profile.Username, 20), Ui.Text(session.Profile.Username));
+        var name = Ui.Text(session.Profile.Username, 13, bold: true);
+        try
+        {
+            var profile = await Api.Account.GetProfileAsync(new Empty());
+            if (profile.Gradients.FirstOrDefault(g => g.Id == profile.ActiveGradientId) is { } chosen && profile.HasActiveGradientId)
+                name.Foreground = Gradient(chosen.ColorStart, chosen.ColorEnd);
+        }
+        catch (Exception)
+        {
+            // Профиль не пришёл — ник обычным цветом.
+        }
+        var words = Ui.Col(0, name, Ui.Text("Аккаунт", 11, dim: true));
+        _account.Content = Ui.Row(10, Art.Head(Api, session.Profile.Username, 28), words);
+        _account.MinHeight = 48;
+    }
+
+    private static Microsoft.UI.Xaml.Media.LinearGradientBrush Gradient(string from, string to)
+    {
+        static Windows.UI.Color Parse(string hex) => Art.Hex(hex, "TextFillColorPrimaryBrush") is Microsoft.UI.Xaml.Media.SolidColorBrush b
+            ? b.Color : Microsoft.UI.Colors.White;
+        var brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 0) };
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Parse(from), Offset = 0 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Parse(to.Length > 0 ? to : from), Offset = 1 });
+        return brush;
     }
 
     private void Open(string key)
@@ -210,7 +259,12 @@ public sealed partial class MainWindow : Window
         if (_current.Length > 0 && _current != key) _history.Push(_current);
         _current = key;
         _page?.Close();
-        _page = _pages[key].Make(this);
+        if (!_kept.TryGetValue(key, out var page))
+        {
+            page = _pages[key].Make(this);
+            if (page.Cached) _kept[key] = page;
+        }
+        _page = page;
         _nav.Content = _page;
     }
 
@@ -226,7 +280,8 @@ public sealed partial class MainWindow : Window
     public void Navigate(string key)
     {
         if (_nav is null) return;
-        _nav.SelectedItem = _nav.MenuItems.Concat(_nav.FooterMenuItems)
-            .OfType<NavigationViewItem>().First(i => (string)i.Tag == key);
+        var target = _nav.MenuItems.Concat(_nav.FooterMenuItems)
+            .OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == key);
+        if (target is { Visibility: Visibility.Visible }) _nav.SelectedItem = target;
     }
 }

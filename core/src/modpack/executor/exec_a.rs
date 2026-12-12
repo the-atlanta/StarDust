@@ -29,7 +29,7 @@ impl SyncExecutor {
         }
     }
 
-    pub(super) fn expected_hash(blake3: &Option<String>, sha1: &Option<String>) -> Result<ExpectedHash> {
+    pub(crate) fn expected_hash(blake3: &Option<String>, sha1: &Option<String>) -> Result<ExpectedHash> {
         match (blake3, sha1) {
             (Some(b), Some(s)) => Ok(ExpectedHash::Blake3AndSha1 { blake3: b.clone(), sha1: s.clone() }),
             (Some(b), None) => Ok(ExpectedHash::Blake3(b.clone())),
