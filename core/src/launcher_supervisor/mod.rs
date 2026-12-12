@@ -13,7 +13,8 @@ use crate::error::{DomainError, ErrorKind, Result};
 use crate::minecraft::launch::LaunchActor;
 use crate::operations::OperationRegistry;
 
-#[cfg(test)]
+// Тесты на shell-скриптах и сигналах; Windows-ветки супервизора пока нет.
+#[cfg(all(test, unix))]
 mod tests;
 mod pid_check;
 mod switch;
