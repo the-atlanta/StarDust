@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crate::diagnostics::ttl::TtlCache;
+use crate::diagnostics::swr::Swr;
 use std::sync::Arc;
 
 use tonic::{Request, Response, Status};
@@ -34,11 +34,13 @@ pub struct DiagnosticsServiceImpl {
     backend: Arc<BackendClient>,
     server_base_url: String,
     server_api_legacy: bool,
-    status: Arc<TtlCache<DomainServerStatus>>,
+    status: Arc<Swr<DomainServerStatus>>,
     use_site: Arc<AtomicBool>,
 }
 
 const STATUS_TTL: Duration = Duration::from_secs(5);
+/// Столько прошлый ответ годится, пока новый идёт в фоне.
+const STATUS_KEEP: Duration = Duration::from_secs(300);
 
 impl DiagnosticsServiceImpl {
     pub fn new(
@@ -85,8 +87,14 @@ impl DiagnosticsServiceImpl {
     async fn server_status(&self) -> ServerStatusInfo {
         // Клиенты спрашивают часто; к бэкенду - не чаще раза в 5 секунд.
         // Замок держится на время запроса, так что параллельные ждут его же.
-        let domain: DomainServerStatus =
-            self.status.get(STATUS_TTL, || self.fetch_status()).await;
+        let me = self.clone();
+        let domain: DomainServerStatus = self
+            .status
+            .get(STATUS_TTL, STATUS_KEEP, move || async move {
+                Ok::<_, std::convert::Infallible>(me.fetch_status().await)
+            })
+            .await
+            .unwrap_or_else(|never| match never {});
         ServerStatusInfo {
             ping_ms: domain.ping_ms,
             online: domain.online,

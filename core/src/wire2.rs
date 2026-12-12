@@ -57,6 +57,7 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
         server_api_legacy,
         demo_mode,
     };
+    let started = std::time::Instant::now();
     match stardust_core::gc::run_local_gc(fs.clone(), &paths, &*local_store, &SystemClock).await {
         Ok(report) => {
             tracing::info!(
@@ -72,6 +73,7 @@ pub async fn finish(built: BuiltCore) -> Result<(), Box<dyn std::error::Error>> 
             tracing::warn!(code = %err.code, "local GC при старте не удался");
         }
     }
+    tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "старт: local GC");
     stardust_core::serve(addr, deps, async move {
         let signal_name = wait_for_shutdown_signal().await;
         tracing::info!("stardust-core останавливается ({signal_name})");

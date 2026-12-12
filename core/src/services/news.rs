@@ -1,16 +1,20 @@
 //! NewsService: лента из Admin API (`/news/all`) и картинки постов.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use tonic::{Request, Response, Status};
 
 use crate::backend::{classify_http_status, BackendClient};
+use crate::diagnostics::swr::Swr;
 use crate::error::{DomainError, ErrorKind, Result};
 use crate::ports::http::{collect_limited, HttpRequest};
 use crate::proto::news_service_server::NewsService;
 use crate::proto::{Empty, NewsImage, NewsImageRequest, NewsList, NewsPost};
 use crate::services::error_map::domain_to_status;
 
+const FEED_TTL: Duration = Duration::from_secs(60);
+const FEED_KEEP: Duration = Duration::from_secs(24 * 3600);
 const MAX_FEED_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 3 * 1024 * 1024;
 
@@ -31,11 +35,12 @@ struct WirePost {
 pub struct NewsServiceImpl {
     backend: Arc<BackendClient>,
     server_url: String,
+    feed: Arc<Swr<Vec<NewsPost>>>,
 }
 
 impl NewsServiceImpl {
     pub fn new(backend: Arc<BackendClient>, server_url: String) -> Self {
-        Self { backend, server_url }
+        Self { backend, server_url, feed: Arc::default() }
     }
 
     async fn get(backend: &BackendClient, url: String, max: u64) -> Result<Vec<u8>> {
@@ -50,8 +55,12 @@ impl NewsServiceImpl {
 
     pub async fn posts(&self) -> Result<Vec<NewsPost>> {
         let url = format!("{}/news/all", self.server_url.trim_end_matches('/'));
-        let bytes = Self::get(&self.backend, url, MAX_FEED_BYTES).await?;
-        parse(&bytes)
+        let backend = self.backend.clone();
+        self.feed
+            .get(FEED_TTL, FEED_KEEP, move || async move {
+                parse(&Self::get(&backend, url, MAX_FEED_BYTES).await?)
+            })
+            .await
     }
 
     /// Хост картинки берётся из самой ссылки: приватные адреса и не-https

@@ -7,12 +7,14 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
+use crate::diagnostics::swr::Swr;
 use crate::backend::BackendClient;
 use crate::error::{DomainError, ErrorKind, Result};
 use crate::ports::http::{collect_limited, HttpRequest};
 
 pub const DEFAULT_SITE_URL: &str = "https://stardust-mc.xyz";
 const BOARDS_TTL: Duration = Duration::from_secs(60);
+const BOARDS_KEEP: Duration = Duration::from_secs(24 * 3600);
 const AVATAR_TTL: Duration = Duration::from_secs(600);
 const MAX_BOARDS_BYTES: u64 = 256 * 1024;
 const MAX_AVATAR_BYTES: u64 = 64 * 1024;
@@ -49,7 +51,7 @@ pub fn public_status_endpoint(backend: &Arc<BackendClient>) -> (Arc<BackendClien
 pub struct SiteStats {
     backend: Arc<BackendClient>,
     base_url: String,
-    boards: Mutex<Option<(Instant, Leaderboards)>>,
+    boards: Arc<Swr<Leaderboards>>,
     avatars: Mutex<HashMap<String, (Instant, Vec<u8>)>>,
 }
 
@@ -61,7 +63,7 @@ impl SiteStats {
         Self {
             backend: backend.with_extra_hosts(&host.into_iter().collect::<Vec<_>>()),
             base_url: base_url.trim_end_matches('/').to_string(),
-            boards: Mutex::new(None),
+            boards: Arc::default(),
             avatars: Mutex::new(HashMap::new()),
         }
     }
@@ -73,43 +75,24 @@ impl SiteStats {
     }
 
     async fn get(&self, path: &str, max: u64) -> Result<Vec<u8>> {
-        let response = self
-            .backend
-            .execute(HttpRequest {
-                method: "GET".to_string(),
-                url: format!("{}/admin/public/{path}", self.base_url),
-                headers: vec![],
-                body: None,
-            })
-            .await?;
-        if !(200..300).contains(&response.status) {
-            return Err(crate::backend::classify_http_status(response.status, &response.headers));
-        }
-        collect_limited(response, max).await
+        fetch(&self.backend, format!("{}/admin/public/{path}", self.base_url), max).await
     }
 
-    /// Рейтинги и признак «устарело» (сайт не ответил, отдан кэш).
+    /// Рейтинги и признак «устарело» (сайт не ответил, отдан кэш). Просроченное
+    /// отдаётся сразу, свежее подтягивается в фоне.
     pub async fn leaderboards(&self) -> Result<(Leaderboards, bool)> {
-        let cached = self.boards.lock().expect("stats mutex").clone();
-        if let Some((at, boards)) = &cached {
-            if at.elapsed() < BOARDS_TTL {
-                return Ok((boards.clone(), false));
-            }
-        }
-        let fetched = match self.get("leaderboards", MAX_BOARDS_BYTES).await {
-            Ok(bytes) => serde_json::from_slice::<Leaderboards>(&bytes).map_err(|_| {
-                DomainError::new(ErrorKind::IntegrityMismatch, "stats.bad_response", false)
-            }),
-            Err(err) => Err(err),
-        };
-        match (fetched, cached) {
-            (Ok(boards), _) => {
-                *self.boards.lock().expect("stats mutex") = Some((Instant::now(), boards.clone()));
-                Ok((boards, false))
-            }
-            (Err(_), Some((_, boards))) => Ok((boards, true)),
-            (Err(err), None) => Err(err),
-        }
+        let backend = self.backend.clone();
+        let url = format!("{}/admin/public/leaderboards", self.base_url);
+        let boards = self
+            .boards
+            .get(BOARDS_TTL, BOARDS_KEEP, move || async move {
+                let bytes = fetch(&backend, url, MAX_BOARDS_BYTES).await?;
+                serde_json::from_slice::<Leaderboards>(&bytes).map_err(|_| {
+                    DomainError::new(ErrorKind::IntegrityMismatch, "stats.bad_response", false)
+                })
+            })
+            .await?;
+        Ok((boards, self.boards.failed()))
     }
 
     /// PNG головы игрока.
@@ -135,6 +118,16 @@ impl SiteStats {
         avatars.insert(username.to_string(), (Instant::now(), png.clone()));
         Ok(png)
     }
+}
+
+async fn fetch(backend: &BackendClient, url: String, max: u64) -> Result<Vec<u8>> {
+    let response = backend
+        .execute(HttpRequest { method: "GET".to_string(), url, headers: vec![], body: None })
+        .await?;
+    if !(200..300).contains(&response.status) {
+        return Err(crate::backend::classify_http_status(response.status, &response.headers));
+    }
+    collect_limited(response, max).await
 }
 
 #[cfg(test)]

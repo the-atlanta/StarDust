@@ -100,26 +100,37 @@ pub async fn serve_with_listener(
     });
     // Demo-режим: никаких побочных эффектов реального мира на старте —
     // ни staging-sweep, ни recovery, ни drain в сеть.
+    let started = std::time::Instant::now();
     if !deps.demo_mode {
     if let Err(err) = deps.update.sweep_staging().await {
         tracing::warn!(code = %err.code, "update staging sweep не удался");
     }
     // Восстановление после рестарта ядра + drain при активной сессии (Task 5).
+    tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "старт: update staging");
     if let Err(err) = deps.launch.recover_on_start(&*deps.secret_store).await {
         tracing::warn!(code = %err.code, "recover_on_start не удался");
     }
     }
-    if !deps.demo_mode && matches!(deps.auth.get_session().await, Ok(Some(_))) {
-        if let Err(err) = crate::diagnostics::drain_all(
-            deps.diagnostics.queues().as_ref(),
-            &deps.diagnostics,
-            deps.diagnostics.telemetry().as_ref(),
-        )
-        .await
-        {
-            tracing::warn!(code = %err.code, "startup drain не удался");
-        }
+    tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "старт: recover");
+    // Отправка накопленных отчётов ходит в сеть — сервер её не ждёт.
+    if !deps.demo_mode {
+        let (auth, diagnostics) = (deps.auth.clone(), deps.diagnostics.clone());
+        tokio::spawn(async move {
+            if !matches!(auth.get_session().await, Ok(Some(_))) {
+                return;
+            }
+            if let Err(err) = crate::diagnostics::drain_all(
+                diagnostics.queues().as_ref(),
+                &diagnostics,
+                diagnostics.telemetry().as_ref(),
+            )
+            .await
+            {
+                tracing::warn!(code = %err.code, "startup drain не удался");
+            }
+        });
     }
+    tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "старт: дальше сервер");
     if deps.demo_mode {
         tracing::info!("demo mode: фикстурные сервисы (Auth/Modpack/Minecraft/Logs/Diagnostics/Map)");
         tonic::transport::Server::builder()

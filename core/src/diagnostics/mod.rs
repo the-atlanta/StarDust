@@ -7,6 +7,7 @@ pub mod bundle;
 pub mod last_exit;
 pub mod queue;
 pub mod server_status;
+pub mod swr;
 pub mod ttl;
 pub mod telemetry;
 
