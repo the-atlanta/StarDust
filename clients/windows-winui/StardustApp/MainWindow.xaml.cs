@@ -191,7 +191,9 @@ public sealed partial class MainWindow : Window
                 Tag = key,
                 Icon = new FontIcon { Glyph = page.Glyph },
             };
-            if (key == "account") _account = item;
+            // Высота сразу как с головой и ником: если пункт вырастает позже,
+            // подвал меню уже отмерен и получает ненужную прокрутку.
+            if (key == "account") (_account = item).MinHeight = 48;
             // Группы меню, как в макете.
             if (key == "rating") nav.MenuItems.Add(new NavigationViewItemHeader { Content = "СООБЩЕСТВО" });
             if (key == "server") nav.MenuItems.Add(new NavigationViewItemHeader { Content = "СЕРВЕР" });

@@ -15,11 +15,24 @@ internal sealed class HomeView : PageView
     {
         SizeChanged += (_, _) => _refit?.Invoke();
         Unloaded += (_, _) => _detach?.Invoke();
+        // Акцент сменили в настройках Windows — перекрашиваемся на ходу. Событие
+        // приходит не из потока окна.
+        _system.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(async () =>
+        {
+            var accent = Banner.Accent;
+            if (accent == _washed) return;
+            _washed = accent;
+            await ReloadAsync();
+        });
     }
+
+    private readonly Windows.UI.ViewManagement.UISettings _system = new();
+    private Windows.UI.Color _washed;
 
     protected override async Task LoadAsync()
     {
         _refit = null;
+        _washed = Banner.Accent;
         var manifest = await Api.ManifestAsync();
         await Shell.Launch.RefreshAsync();
         var server = (await Api.Diagnostics.GetDiagnosticsSnapshotAsync(new Empty())).ServerStatus;

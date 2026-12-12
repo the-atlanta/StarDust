@@ -14,6 +14,9 @@ internal abstract class PageView : Grid
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Border _footer = new() { Padding = new Thickness(28, 0, 28, 16), MaxWidth = Column, Visibility = Visibility.Collapsed };
     private int _generation;
+    // Загрузки строго по очереди: две разом дописывали бы в одно тело страницы,
+    // и блоки (например, список игроков) появлялись дважды.
+    private readonly SemaphoreSlim _loading = new(1, 1);
 
     /// <summary>Шире колонка не растёт: на больших мониторах она по центру.</summary>
     protected const double Column = 1000;
@@ -75,6 +78,20 @@ internal abstract class PageView : Grid
         var generation = ++_generation;
         Leaving.Cancel();
         Leaving = new CancellationTokenSource();
+        await _loading.WaitAsync();
+        try
+        {
+            // Пока ждали, попросили ещё раз — соберёт уже тот вызов.
+            if (generation == _generation) await RebuildAsync(generation);
+        }
+        finally
+        {
+            _loading.Release();
+        }
+    }
+
+    private async Task RebuildAsync(int generation)
+    {
         // Уже открытую страницу не гасим: новая версия собирается в стороне
         // и подменяет старую целиком. Крутилка — только в самый первый раз.
         var shown = _content.Children.OfType<StackPanel>().Last();

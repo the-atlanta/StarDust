@@ -24,9 +24,9 @@ internal static class Banner
     {
         var accent = Accent;
         var sky = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
-        sky.GradientStops.Add(new GradientStop { Color = Mix(0x101218, accent, 0.10), Offset = 0 });
-        sky.GradientStops.Add(new GradientStop { Color = Mix(0x101218, accent, 0.28), Offset = 0.7 });
-        sky.GradientStops.Add(new GradientStop { Color = Mix(0x101218, accent, 0.40), Offset = 1 });
+        sky.GradientStops.Add(new GradientStop { Color = Mix(0x101218, accent, 0.20), Offset = 0 });
+        sky.GradientStops.Add(new GradientStop { Color = Mix(0x101218, accent, 0.45), Offset = 0.7 });
+        sky.GradientStops.Add(new GradientStop { Color = Mix(0x101218, accent, 0.62), Offset = 1 });
 
         var scene = new Canvas { Width = 980, Height = 236 };
         (double X, double Y, double R)[] stars =
@@ -40,9 +40,9 @@ internal static class Banner
         }
         scene.Children.Add(Shape("M792,56 l4,11 11,4 -11,4 -4,11 -4,-11 -11,-4 11,-4 z", Color.FromArgb(255, 0xf6, 0xd5, 0x8a)));
         scene.Children.Add(Shape("M0,196 h60 v-16 h40 v-24 h50 v16 h70 v-32 h40 v20 h60 v-12 h80 v28 h50 v-40 h60 v24 h70 v-16 h60 v32 h50 v-20 h80 v12 h60 v-28 h50 v20 h50 v68 H0 z",
-            Mix(0x101218, accent, 0.16)));
+            Mix(0x101218, accent, 0.28)));
         scene.Children.Add(Shape("M0,214 h90 v-12 h70 v8 h110 v-18 h60 v14 h120 v-10 h90 v16 h80 v-8 h120 v12 h90 v-14 h150 v44 H0 z",
-            Mix(0x0a0b10, accent, 0.08)));
+            Mix(0x0a0b10, accent, 0.15)));
 
         // От края до края, без рамки и скруглений; фон всегда тёмный.
         var layers = new Grid { Height = 220, Background = sky, RequestedTheme = ElementTheme.Dark };
