@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 780));
         Api = new CoreClient(CoreProcess.Address);
+        Launch = new LaunchSession(Api);
         var find = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
         {
             Key = Windows.System.VirtualKey.K,
@@ -59,6 +60,7 @@ public sealed partial class MainWindow : Window
     }
 
     public CoreClient Api { get; }
+    internal LaunchSession Launch { get; }
     /// <summary>Просьба запустить игру с клавиатуры или из поиска команд.</summary>
     public bool PlayRequested { get; set; }
 

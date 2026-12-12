@@ -67,6 +67,25 @@ public sealed class CoreClient : IDisposable
 
     public InstanceKey Instance { get; private set; } = InstanceKey.Default;
 
+    /// <summary>Только то, что игроку можно переключать: необязательные .jar из mods/
+    /// (как на маке). Конфиги и картинки сборки в список не попадают.
+    /// Демо-ядро отдаёт id без папки — их тоже считаем модами.</summary>
+    public async Task<List<ModChoiceInfo>> OptionalModsAsync()
+    {
+        var all = (await Modpack.GetModChoicesAsync(Instance.ToInstanceRequest())).Choices;
+        return all.Where(m => m.Optional && IsMod(m.ModId)).ToList();
+    }
+
+    private static bool IsMod(string id) =>
+        !id.Contains('/') || (id.StartsWith("mods/", StringComparison.Ordinal) && id.EndsWith(".jar", StringComparison.Ordinal));
+
+    public static string ModName(ModChoiceInfo mod)
+    {
+        var name = mod.DisplayName.Length > 0 ? mod.DisplayName : mod.ModId;
+        name = name[(name.LastIndexOf('/') + 1)..];
+        return name.EndsWith(".jar", StringComparison.Ordinal) ? name[..^4] : name;
+    }
+
     public async Task<ManifestState> ManifestAsync()
     {
         var manifest = await Modpack.GetManifestStateAsync(Instance.ToInstanceRequest());

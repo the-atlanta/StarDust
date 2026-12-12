@@ -12,7 +12,7 @@ internal sealed class LogsView : PageView
 {
     private const int Keep = 400;
 
-    private readonly ComboBox _level = new() { ItemsSource = new[] { "Все уровни", "DEBUG+", "INFO+", "WARN+", "ERROR" }, SelectedIndex = 2 };
+    private readonly ComboBox _level = new() { ItemsSource = new[] { "Все уровни", "DEBUG+", "INFO+", "WARN+", "ERROR" }, SelectedIndex = 0 };
     private readonly TextBox _query = new() { PlaceholderText = "Поиск", Width = 260 };
     private readonly Queue<string> _lines = new();
     private readonly ToggleSwitch _follow = new() { IsOn = true, OnContent = "Следить", OffContent = "Следить", MinWidth = 0 };
@@ -90,20 +90,29 @@ internal sealed class LogsView : PageView
         try
         {
             using var call = Api.Logs.SubscribeLogs(new LogSubscribeRequest { Filter = filter });
-            var shown = DateTime.MinValue;
+            // Рисуем по таймеру: пачка повтора не тормозит окно, а хвост не теряется.
+            var dirty = false;
+            var empty = "Строк с такими фильтрами пока нет.";
+            view.Text = empty;
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(250);
+            timer.Tick += (_, _) =>
+            {
+                if (leaving.IsCancellationRequested) timer.Stop();
+                else if (dirty)
+                {
+                    dirty = false;
+                    view.Text = string.Join(Environment.NewLine, _lines);
+                }
+            };
+            timer.Start();
             while (await call.ResponseStream.MoveNext(leaving))
             {
                 var e = call.ResponseStream.Current;
                 var time = DateTimeOffset.FromUnixTimeMilliseconds(e.TimestampMs).ToLocalTime();
                 _lines.Enqueue($"{time:HH:mm:ss.fff} [{e.Source}] {e.Level.ToString().ToUpperInvariant()} {e.Target}: {e.Message}");
                 if (_lines.Count > Keep) _lines.Dequeue();
-                // Повтор буфера идёт пачкой: перерисовываем не чаще 5 раз в секунду.
-                if (DateTime.UtcNow - shown > TimeSpan.FromMilliseconds(200))
-                {
-                    await Task.Delay(200, leaving);
-                    view.Text = string.Join(Environment.NewLine, _lines);
-                    shown = DateTime.UtcNow;
-                }
+                dirty = true;
             }
         }
         catch (Exception) when (leaving.IsCancellationRequested) { }

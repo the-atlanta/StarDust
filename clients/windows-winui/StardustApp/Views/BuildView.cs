@@ -44,8 +44,7 @@ internal sealed class BuildView : PageView
     protected override async Task LoadAsync()
     {
         var manifest = await Api.ManifestAsync();
-        _mods = (await Api.Modpack.GetModChoicesAsync(Api.Instance.ToInstanceRequest())).Choices
-            .Where(m => m.Optional).ToList();
+        _mods = await Api.OptionalModsAsync();
         _packs = (await Api.Modpack.ListPackFilesAsync(Api.Instance.ToInstanceRequest())).Files;
 
         Add(Ui.Text($"Stardust {manifest.BuildKey} · Minecraft {manifest.McVersion} · {manifest.Loader}", dim: true));
@@ -76,7 +75,7 @@ internal sealed class BuildView : PageView
         if (_list.Children.Count == 0) _list.Children.Add(Empty("", "Здесь нечего выбирать"));
     }
 
-    private static string Name(ModChoiceInfo mod) => mod.DisplayName.Length > 0 ? mod.DisplayName : mod.ModId;
+    private static string Name(ModChoiceInfo mod) => CoreClient.ModName(mod);
 
     private Border ModRow(ModChoiceInfo mod)
     {

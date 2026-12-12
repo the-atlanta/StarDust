@@ -13,21 +13,26 @@ internal sealed class HomeView : PageView
     private const double Above = 340;
 
     private Action? _refit;
+    private Action? _detach;
 
-    public HomeView(MainWindow shell) : base(shell, "") => SizeChanged += (_, _) => _refit?.Invoke();
+    public HomeView(MainWindow shell) : base(shell, "")
+    {
+        SizeChanged += (_, _) => _refit?.Invoke();
+        Unloaded += (_, _) => _detach?.Invoke();
+    }
 
     protected override async Task LoadAsync()
     {
         _refit = null;
         var manifest = await Api.ManifestAsync();
-        var game = await Api.Minecraft.GetGameStateAsync(new Empty());
+        await Shell.Launch.RefreshAsync();
 
         var titles = Ui.Col(2, Ui.Text("Stardust", 28, bold: true),
             Ui.Text($"Minecraft {manifest.McVersion} · {manifest.Loader}", dim: true));
         titles.VerticalAlignment = VerticalAlignment.Center;
         Add(Ui.Row(14, Art.Logo(56), titles));
         if (manifest.Offline) Add(Ui.Info(InfoBarSeverity.Warning, "Офлайн", "Показана сохранённая сборка."));
-        AddLaunch(game.State == "running");
+        AddLaunch();
 
         var cards = new Grid { ColumnSpacing = 12 };
         cards.ColumnDefinitions.Add(new ColumnDefinition());
@@ -41,107 +46,50 @@ internal sealed class HomeView : PageView
         await AddNews();
     }
 
-    private void AddLaunch(bool running)
+    private void AddLaunch()
     {
-        var icon = Art.Icon(running ? "" : "");
-        var label = Ui.Text(running ? "Остановить" : "Играть", 16, bold: true);
+        var launch = Shell.Launch;
+        var icon = Art.Icon("\uE768");
+        var label = Ui.Text("Играть", 16, bold: true);
         var play = new Button
         {
             Content = Ui.Row(10, icon, label),
-            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Height = 44,
         };
-        void Show(bool isRunning)
-        {
-            icon.Glyph = isRunning ? "" : "";
-            label.Text = isRunning ? "Остановить" : "Играть";
-            play.Style = (Style)Application.Current.Resources[isRunning ? "DefaultButtonStyle" : "AccentButtonStyle"];
-        }
         var progress = new ProgressBar { Maximum = 1 };
         var status = Ui.Text("", 12, dim: true);
         var cancel = new HyperlinkButton { Content = "Отменить" };
         var busy = Ui.Card(Ui.Col(8, Ui.Split(status, cancel), progress));
-        busy.Visibility = Visibility.Collapsed;
-        var stage = Ui.Text("Готовимся…");
-        var bar = new ProgressBar { Maximum = 1, IsIndeterminate = true, MinHeight = 14, CornerRadius = new CornerRadius(7) };
-        var estimate = new Estimate();
-        var dialog = new ContentDialog
-        {
-            Title = "Запуск Stardust",
-            Content = Ui.Col(12, stage, bar),
-            PrimaryButtonText = "Скрыть",
-            SecondaryButtonText = "Отменить",
-            DefaultButton = ContentDialogButton.Primary,
-        };
         var note = Ui.Text("", dim: true);
-        note.Visibility = Visibility.Collapsed;
-        note.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
-            note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
-        var operation = "";
 
-        cancel.Click += async (_, _) => await Guard(note,
-            async () => await Api.Minecraft.CancelLaunchAsync(new CancelLaunchRequest { OperationId = operation }));
-        dialog.SecondaryButtonClick += async (_, _) => await Guard(note,
-            async () => await Api.Minecraft.CancelLaunchAsync(new CancelLaunchRequest { OperationId = operation }));
-        play.Click += async (_, _) => await Guard(note, async () =>
+        void Show()
         {
-            var current = await Api.Minecraft.GetGameStateAsync(new Empty());
-            if (current.State == "running")
-            {
-                await Api.Minecraft.CancelLaunchAsync(new CancelLaunchRequest { OperationId = current.OperationId });
-                Show(false);
-                return;
-            }
-            play.IsEnabled = false;
-            busy.Visibility = Visibility.Visible;
-            note.Text = "";
-            var open = false;
-            try
-            {
-                operation = (await Api.Minecraft.LaunchAsync(Api.Instance.ToLaunchRequest())).OperationId;
-                dialog.XamlRoot = XamlRoot;
-                _ = dialog.ShowAsync();
-                open = true;
-                var last = await CoreClient.WatchAsync(
-                    Api.Minecraft.SubscribeOperation(new SubscribeOperationRequest { OperationId = operation }),
-                    s =>
-                    {
-                        progress.Value = bar.Value = s.Progress;
-                        bar.IsIndeterminate = s.Progress <= 0;
-                        estimate.Add(s.HasEtaSecs ? s.EtaSecs : null);
-                        status.Text = stage.Text = Describe(s, estimate.Seconds());
-                    });
-                if (last?.State == "failed") note.Text = ErrorText.Of(last.Error);
-                else if (last?.State == "cancelled") note.Text = "Запуск отменён.";
-                else
-                {
-                    Show(true);
-                    Notify.Toast("Игра запущена");
-                }
-            }
-            finally
-            {
-                if (open) dialog.Hide();
-                play.IsEnabled = true;
-                busy.Visibility = Visibility.Collapsed;
-            }
-        });
-
-        Add(Ui.Col(8, play, busy, note));
-        if (Shell.PlayRequested && !running)
-        {
-            Shell.PlayRequested = false;
-            // Автоматизация нажатия: тот же путь, что и мышью.
-            play.Loaded += (_, _) => new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(play).Invoke();
+            icon.Glyph = launch.Running ? "\uE71A" : "\uE768";
+            label.Text = launch.Running ? "Остановить" : launch.Busy ? "Запускаем…" : "Играть";
+            play.Style = (Style)Application.Current.Resources[launch.Running ? "DefaultButtonStyle" : "AccentButtonStyle"];
+            play.IsEnabled = !launch.Busy;
+            busy.Visibility = launch.Busy ? Visibility.Visible : Visibility.Collapsed;
+            progress.Value = launch.Progress?.Progress ?? 0;
+            progress.IsIndeterminate = launch.Busy && progress.Value <= 0;
+            status.Text = launch.Progress is { } s ? Describe(s, launch.SecondsLeft) : "Готовимся…";
+            note.Text = launch.Note;
+            note.Visibility = launch.Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        Shell.PlayRequested = false;
-    }
 
-    private static async Task Guard(TextBlock note, Func<Task> action)
-    {
-        try { await action(); }
-        catch (Exception error) { note.Text = ErrorText.Of(error); }
+        cancel.Click += async (_, _) => await launch.StopAsync();
+        play.Click += async (_, _) =>
+        {
+            if (launch.Running) await launch.StopAsync();
+            else await launch.StartAsync();
+        };
+        launch.Changed += Show;
+        _detach?.Invoke();
+        _detach = () => launch.Changed -= Show;
+        Show();
+        Add(Ui.Col(8, play, busy, note));
+        if (Shell.PlayRequested) _ = launch.StartAsync();
+        Shell.PlayRequested = false;
     }
 
     private static string Describe(OperationSnapshot s, long? left)
@@ -150,7 +98,7 @@ internal sealed class HomeView : PageView
         {
             "sync.fetching_manifest" => "Получаем манифест",
             "sync.planning" => "Считаем, что скачать",
-            "sync.downloading" => "Скачиваем файлы",
+            "syncing" or "sync.downloading" => "Скачиваем файлы",
             "launch.checking_env" => "Проверяем окружение",
             "launch.starting_process" => "Запускаем игру",
             _ => s.Phase[(s.Phase.LastIndexOf('.') + 1)..].Replace('_', ' '),
@@ -241,7 +189,7 @@ internal sealed class HomeView : PageView
 
     private async Task<Border> ModsCard()
     {
-        var mods = (await Api.Modpack.GetModChoicesAsync(Api.Instance.ToInstanceRequest())).Choices;
+        var mods = await Api.OptionalModsAsync();
         var rows = new StackPanel { Spacing = 2 };
         Fit(rows, mods.Select(mod => (Func<UIElement>)(() => ModLine(mod))).ToList(), "build");
         return Card("Моды", null, "build", rows);
@@ -251,7 +199,7 @@ internal sealed class HomeView : PageView
     private Button ModLine(ModChoiceInfo mod)
     {
         var mark = Art.Icon(mod.Enabled ? "\uE73E" : "\uEA3A", 12);
-        var name = Ui.Text(mod.DisplayName.Length > 0 ? mod.DisplayName : mod.ModId);
+        var name = Ui.Text(CoreClient.ModName(mod));
         var line = Line(Ui.Split(Ui.Row(8, mark, name), Ui.Text(mod.Version, 12, dim: true)), () => { });
         line.Click += async (_, _) =>
         {
