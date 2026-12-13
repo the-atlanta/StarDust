@@ -37,6 +37,8 @@ impl LaunchActor {
             }
         }
 
+        // Меню значка повторяет этот запуск без клиента.
+        crate::tray::remember(&self.deps.paths.root, &req);
         let op_id = self.deps.registry.register("launch");
         let flag = Arc::new(AtomicBool::new(false));
         {

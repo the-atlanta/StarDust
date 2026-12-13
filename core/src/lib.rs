@@ -15,6 +15,7 @@ pub mod error;
 pub mod gc;
 pub mod java;
 pub mod launcher_supervisor;
+pub mod tray;
 pub mod loaders;
 pub mod logs;
 pub mod map;
@@ -51,7 +52,6 @@ use proto::assets_service_server::AssetsServiceServer;
 use proto::map_service_server::MapServiceServer;
 use proto::minecraft_service_server::MinecraftServiceServer;
 use proto::modpack_service_server::ModpackServiceServer;
-use proto::pack_service_server::PackServiceServer;
 use proto::settings_service_server::SettingsServiceServer;
 use proto::update_service_server::UpdateServiceServer;
 use services::{
@@ -86,6 +86,7 @@ pub async fn serve_with_listener(
     crate::diagnostics::last_exit::install_panic_hook(deps.paths.root.clone(), deps.logs.clone());
     // Супервизор лаунчеров: пути вариантов — из env-конфига ядра, не от клиента.
     let launcher_service = LauncherServiceImpl::from_deps(deps.registry.clone(), deps.launch.clone(), &deps.paths.root);
+    tray::start(launcher_service.supervisor(), deps.launch.clone(), deps.paths.root.clone());
     // Автономность от родителя: SIGHUP игнорируем (закрытие терминала/
     // смерть лаунчера ядро не убивают; смерть фиксируем только по
     // SIGTERM/SIGINT и panic — диагностика в wire2/main shutdown).
@@ -206,13 +207,7 @@ pub async fn serve_with_listener(
                 deps.auth.clone(),
                 deps.registry.clone(),
             )))
-            .add_service(PackServiceServer::new(services::packs::PackServiceImpl::new(
-                deps.modpack.clone(),
-                deps.paths.clone(),
-                deps.backend.clone(),
-                deps.server_url.clone(),
-                deps.server_api_legacy,
-            )))
+            .add_service(services::packs::pack_server(&deps.modpack, &deps.paths, &deps.backend, &deps.server_url, deps.server_api_legacy))
             .add_service(ModpackServiceServer::new(ModpackServiceImpl::new(
                 deps.modpack.clone(),
                 deps.registry.clone(),

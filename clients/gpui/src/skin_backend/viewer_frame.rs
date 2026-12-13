@@ -44,24 +44,38 @@ impl Viewer {
         (self.yaw / YAW_STEP).round() * YAW_STEP
     }
 
-    /// Ключ кеша: вид анимации + шаг фазы + yaw + присед/мах.
-    pub fn frame_key(&self, now: Instant) -> FrameKey {
+    /// Ключ кеша: то, что видно в кадре. Углы костей округлены, поэтому цикл
+    /// покоя и покачивание плаща замыкаются на несколько десятков кадров;
+    /// парение в ключ не входит - это сдвиг готовой картинки.
+    pub fn frame_key(&self, now: Instant, has_cape: bool) -> FrameKey {
         let kind = self.animation(now);
-        let step = self.phase_step(now, kind);
         let yaw = self.quantized_yaw() as i32;
         let phi = self.phi.round() as i32;
         let distance = (self.distance * 2.).round() as i32;
-        let sequence = self.sequence_step();
         let kind_bits = match kind {
             AnimationKind::Idle => 0u64,
             AnimationKind::Show => 1,
             AnimationKind::Wave => 2,
             AnimationKind::Crouch => 3,
         };
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
         // Скелетный путь (idle/show) от фазы не зависит - только wave/crouch.
-        let step = if matches!(kind, AnimationKind::Wave | AnimationKind::Crouch) { step } else { 0 };
-        (kind_bits, step, yaw, phi, distance, sequence, self.crouched).hash(&mut hasher);
+        let step = if matches!(kind, AnimationKind::Wave | AnimationKind::Crouch) {
+            self.phase_step(now, kind)
+        } else {
+            0
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (kind_bits, step, yaw, phi, distance, self.crouched).hash(&mut hasher);
+        for bone in self.sequence.controller.skeleton.bones.iter().flatten() {
+            // Шаг поворота ~0.3°; плащу хватает ~1°, без плаща он не виден.
+            let scale = match bone.index {
+                mc_model::BoneIndex::Cape if !has_cape => continue,
+                mc_model::BoneIndex::Cape => 100.,
+                _ => 400.,
+            };
+            bone.rotation.map(|v| (v * scale).round() as i32).hash(&mut hasher);
+            bone.position_offset.map(|v| (v * 20.).round() as i32).hash(&mut hasher);
+        }
         FrameKey(hasher.finish())
     }
 
@@ -70,7 +84,6 @@ impl Viewer {
         let mut pose = animation_pose(self.animation(now), self.phase(now), self.quantized_yaw());
         pose.pitch = 90. - self.phi;
         pose.zoom = self.distance;
-        pose.lift = -self.float_offset();
         pose
     }
 
@@ -79,9 +92,4 @@ impl Viewer {
         &self.sequence.controller.skeleton
     }
 
-    /// Шаг времени для ключа кеша: кадр обновляется не чаще 60 раз в секунду
-    /// (анимация и парение идут по этим часам).
-    pub fn sequence_step(&self) -> u32 {
-        (self.float_clock * 60.) as u32
-    }
 }

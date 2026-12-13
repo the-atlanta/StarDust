@@ -3,10 +3,13 @@
 //! Тонкий UI без бизнес-логики и сети: главный экран старого дизайна.
 //! Окно 1100×700, минимум 1000×640, контент под нативной полосой macOS.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod assets;
 mod aurora;
 mod components;
 mod core_link;
+mod core_process;
 mod env_gate;
 mod frame_stats;
 mod home;
@@ -71,6 +74,7 @@ fn join_taskbar_group() {
 }
 
 fn main() {
+    core_process::ensure();
     #[cfg(windows)]
     join_taskbar_group();
     // Headless-рендер кадров скина (debug-инструмент, без окна).

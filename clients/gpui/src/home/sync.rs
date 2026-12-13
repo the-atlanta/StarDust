@@ -3,10 +3,14 @@
 use super::*;
 
 const POLL: Duration = Duration::from_millis(250);
+/// Кадр персонажа: фаза квантована по 30 к/с. 30 мс, а не 33: таймер Windows
+/// кратен 15,6 мс, и 33 давали бы 47 мс (21 к/с).
+const SKIN_FRAME: Duration = Duration::from_millis(30);
 
 impl HomeView {
     /// Опрашивать поколение связи; перерисовка только при изменениях.
     pub(crate) fn follow_core(cx: &mut Context<Self>) {
+        Self::animate_skin(cx);
         cx.spawn(async move |weak, cx| {
             let mut seen = 0;
             let poll = if super::fixture::enabled() { Duration::from_millis(4) } else { POLL };
@@ -25,6 +29,23 @@ impl HomeView {
                 if alive.is_err() {
                     return;
                 }
+            }
+        })
+        .detach();
+    }
+
+    /// Перерисовывать, только пока персонаж на экране: отметку ставит его
+    /// рендер. Свёрнутое окно не рисуется - отметки нет, тикер молчит.
+    fn animate_skin(cx: &mut Context<Self>) {
+        cx.spawn(async move |weak, cx| loop {
+            cx.background_executor().timer(SKIN_FRAME).await;
+            let alive = weak.update(cx, |this, cx| {
+                if std::mem::take(&mut this.skin_visible) {
+                    cx.notify();
+                }
+            });
+            if alive.is_err() {
+                return;
             }
         })
         .detach();

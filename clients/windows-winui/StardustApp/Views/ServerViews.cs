@@ -99,12 +99,9 @@ internal sealed class MapView : PageView
         var tools = Ui.Row(8,
             Tool("\uE72C", "Перезагрузить карту", () => web.Source = address),
             Tool("\uE8A7", "Открыть в браузере", () => _ = Windows.System.Launcher.LaunchUriAsync(address)));
-        tools.HorizontalAlignment = HorizontalAlignment.Left;
-        tools.VerticalAlignment = VerticalAlignment.Bottom;
-        tools.Margin = new Thickness(12);
         var whole = new Grid();
         whole.Children.Add(web);
-        whole.Children.Add(tools);
+        whole.Children.Add(Ui.Floating(tools));
         Cover(whole);
         await web.EnsureCoreWebView2Async();
         web.Source = address;

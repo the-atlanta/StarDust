@@ -46,7 +46,7 @@ fn cache_is_lru_and_bounded() {
 fn frame_key_is_stable_for_the_same_pose() {
     let viewer = Viewer::new(Backend::Optimized, mc_model::ModelVariant::Classic);
     let now = Instant::now();
-    assert_eq!(viewer.frame_key(now), viewer.frame_key(now));
+    assert_eq!(viewer.frame_key(now, false), viewer.frame_key(now, false));
     // Viewer обязан строить скелет именно из переданной модели:
     // slim - рука 3px, classic - 4px (регрессия «slim превратился в classic»).
     let slim_viewer = Viewer::new(Backend::Optimized, mc_model::ModelVariant::Slim);
@@ -91,38 +91,28 @@ fn rendered_frame_converts_to_render_image() {
     );
 }
 
-/// 10 с главного экрана на 120 Гц: сколько кадров рендерится и сколько их
-/// остаётся жить (всё, что вытеснено, отдаётся в drop_image).
+/// 12 с покоя (общий период рук и плаща): после прогрева кадры берутся из
+/// кеша, а всё вытесненное отдаётся в drop_image.
 #[test]
-fn ten_seconds_of_hover_keep_the_atlas_bounded() {
-    let mut viewer = Viewer::new(Backend::Optimized, mc_model::ModelVariant::Slim);
-    let mut cache = FrameCache::new(8);
-    let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(1, 1))]));
-    let start = Instant::now();
-    viewer.last_tick = start;
-    let (mut renders, mut dropped, mut lifts) = (0, 0, Vec::new());
-    for i in 1..=1200u32 {
-        let now = start + Duration::from_micros(u64::from(i) * 8333);
-        viewer.tick(now, true, Duration::from_secs(3));
-        let key = viewer.frame_key(now);
-        if cache.get(key).is_none() {
-            renders += 1;
-            dropped += usize::from(cache.insert(key, image.clone()).is_some());
-            lifts.push(viewer.pose(now).lift);
+fn idle_loop_is_baked() {
+    for has_cape in [false, true] {
+        let mut viewer = Viewer::new(Backend::Optimized, mc_model::ModelVariant::Slim);
+        let mut cache = FrameCache::new(32);
+        let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(1, 1))]));
+        let start = Instant::now();
+        viewer.last_tick = start;
+        let mut renders = [0usize; 2];
+        // Первые 6 с - вход и прогрев, дальше два полных периода.
+        for i in 1..=900u32 {
+            let now = start + Duration::from_micros(u64::from(i) * 33_333);
+            viewer.tick(now, true, Duration::from_secs(3));
+            let key = viewer.frame_key(now, has_cape);
+            if cache.get(key).is_none() {
+                renders[usize::from(i > 540)] += 1;
+                let _ = cache.insert(key, image.clone());
+            }
         }
+        eprintln!("BAKE cape={has_cape} warmup={} later={}", renders[0], renders[1]);
+        assert!(renders[1] <= 2, "цикл не запёкся: {renders:?}");
     }
-    let step = lifts.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0., f32::max);
-    let mut holds = Vec::new();
-    let (mut last, mut held) = (0i32, 0u32);
-    for i in 0..1200u32 {
-        let t = (i as f32 / 120. / 5.) % 1.;
-        let device_px = (6. * crate::motion::ping_pong_eased(t) * 2.).round() as i32;
-        if device_px == last { held += 1 } else { holds.push(held); (last, held) = (device_px, 1) }
-    }
-    holds.sort_unstable();
-    eprintln!("HOVER before: moves={} median_hold_ms={} max_hold_ms={}", holds.len(), holds[holds.len() / 2] * 25 / 3, holds[holds.len() - 1] * 25 / 3);
-    eprintln!("HOVER renders={renders} dropped={dropped} live={} max_step_pt={step:.3}", cache.len());
-    assert!((500..=620).contains(&renders), "около 60 кадров/с: {renders}");
-    assert_eq!(renders - dropped, cache.len());
-    assert!(step < 0.2, "парение без скачков: {step}");
 }

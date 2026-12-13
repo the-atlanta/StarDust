@@ -10,15 +10,6 @@ pub fn image_element(frame: std::sync::Arc<RenderImage>) -> impl IntoElement {
         .object_fit(gpui::ObjectFit::Fill)
 }
 
-/// Тик анимации: пока viewer активен, GPUI запрашивает следующий кадр.
-pub fn tick_element(element: impl IntoElement) -> impl IntoElement {
-    element.into_any_element().with_animation(
-        "skin-tick",
-        gpui::Animation::new(Duration::from_millis(16)).repeat(),
-        |element, _| element,
-    )
-}
-
 /// Отрендерить позу в кадр (тот же путь, что у ReferenceBackend).
 pub fn render_frame(
     texture: &SkinTexture,

@@ -138,6 +138,8 @@ pub struct HomeView {
     cape: Option<skin::CapeTexture>,
     viewer: Viewer,
     frame_cache: FrameCache,
+    /// Персонаж был в последнем кадре - нужен следующий.
+    skin_visible: bool,
     first_frame: Arc<RenderImage>,
     reference_frame: Option<Arc<RenderImage>>,
     avatar: Arc<Image>,

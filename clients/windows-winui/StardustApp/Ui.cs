@@ -20,7 +20,7 @@ internal static class Ui
 
     private static string Theme(string property, string key) => $"<Setter Property='{property}' Value='{{ThemeResource {key}}}'/>";
 
-    private static Style? _dim, _card;
+    private static Style? _dim, _card, _floating;
 
     public static TextBlock Text(string text, double size = 14, bool bold = false, bool dim = false)
     {
@@ -52,6 +52,23 @@ internal static class Ui
         grid.Children.Add(left);
         grid.Children.Add(right);
         return grid;
+    }
+
+    /// <summary>Непрозрачная плашка под кнопки поверх карты: на светлой местности
+    /// стандартная полупрозрачная кнопка не видна.</summary>
+    public static Border Floating(FrameworkElement child)
+    {
+        var plate = new Border
+        {
+            Child = child,
+            Padding = new Thickness(4),
+            CornerRadius = WinStyle.Radius(10),
+            Style = _floating ??= Themed("Border", Theme("Background", "SolidBackgroundFillColorBaseBrush")),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(12),
+        };
+        return plate;
     }
 
     public static Border Card(UIElement child) => new()

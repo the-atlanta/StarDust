@@ -24,6 +24,10 @@ impl LauncherServiceImpl {
         Self { supervisor }
     }
 
+    pub(crate) fn supervisor(&self) -> Arc<LauncherSupervisor> {
+        self.supervisor.clone()
+    }
+
     /// Супервизор из env-конфига ядра (пути STARDUST_LAUNCHER_PATH_*),
     /// состояние — в `<data_dir>/launcher/state.json`.
     pub fn from_deps(

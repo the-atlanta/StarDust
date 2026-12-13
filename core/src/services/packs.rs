@@ -18,7 +18,7 @@ use crate::paths::{DataPaths, InstanceKey};
 use crate::ports::clock::SystemClock;
 use crate::ports::http::{collect_limited, HttpRequest};
 use crate::ports::{RealFileSystem, SystemIdGen};
-use crate::proto::pack_service_server::PackService;
+use crate::proto::pack_service_server::{PackService, PackServiceServer};
 use crate::proto::{
     DeletePackRequest, Empty, InstallPackRequest, InstallPackResponse, PackHit,
     SearchPacksRequest, SearchPacksResponse,
@@ -26,6 +26,18 @@ use crate::proto::{
 use crate::services::error_map::domain_to_status;
 
 const ICON_MAX_BYTES: u64 = 512 * 1024;
+
+/// Серверный транспорт из частей `CoreDeps` (lib.rs держим ≤300 строк).
+pub fn pack_server(
+    modpack: &Arc<ModpackCore>,
+    paths: &DataPaths,
+    backend: &Arc<BackendClient>,
+    server_url: &str,
+    legacy: bool,
+) -> PackServiceServer<PackServiceImpl> {
+    let service = PackServiceImpl::new(modpack.clone(), paths.clone(), backend.clone(), server_url.to_string(), legacy);
+    PackServiceServer::new(service)
+}
 
 pub struct PackServiceImpl {
     modpack: Arc<ModpackCore>,

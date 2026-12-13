@@ -134,7 +134,9 @@ impl HomeView {
             model,
             cape,
             viewer,
-            frame_cache: FrameCache::new(8),
+            // Покой с плащом - до ~30 разных кадров по 326 КБ.
+            frame_cache: FrameCache::new(32),
+            skin_visible: false,
             first_frame,
             reference_frame: None,
             avatar,

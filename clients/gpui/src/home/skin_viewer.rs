@@ -87,6 +87,7 @@ impl HomeView {
 
     /// Скин-вьюер: `ReferenceBackend` растеризует позу каждый кадр,
     /// `OptimizedBackend` играет запечённые кадры (один квад).
+    /// Перерисовку просит тикер `animate_skin` (30 к/с), а не vsync.
     ///
     /// Скин анимируется всегда, в т.ч. при скрытом/нефокусном окне.
     pub(crate) fn skin_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>, paused: bool) -> AnyElement {
@@ -137,7 +138,7 @@ impl HomeView {
         };
         let frame = match self.viewer.backend {
             Backend::Optimized => {
-                let key = self.viewer.frame_key(now);
+                let key = self.viewer.frame_key(now, self.cape.is_some());
                 match self.frame_cache.get(key) {
                     Some(frame) => frame,
                     None => {
@@ -152,7 +153,7 @@ impl HomeView {
             Backend::Reference => {
                 // Через тот же кеш (без чтения), чтобы старые кадры освобождались.
                 let frame = produce_frame();
-                if let Some(old) = self.frame_cache.insert(self.viewer.frame_key(now), frame.clone()) {
+                if let Some(old) = self.frame_cache.insert(self.viewer.frame_key(now, self.cape.is_some()), frame.clone()) {
                     let _ = window.drop_image(old);
                 }
                 frame
@@ -166,7 +167,12 @@ impl HomeView {
                 .child(skin_backend::image_element(self.first_frame.clone()))
                 .into_any_element();
         }
-        let content: AnyElement = skin_backend::image_element(frame).into_any_element();
+        // `skinFloat` оригинала - CSS-сдвиг готового холста, рендерить заново нечего.
+        let content: AnyElement = div()
+            .relative()
+            .top(px(self.viewer.float_offset()))
+            .child(skin_backend::image_element(frame))
+            .into_any_element();
 
         let viewer = div()
             .id("skin-viewer")
@@ -232,9 +238,9 @@ impl HomeView {
                 .into_any_element();
         }
 
-        // Тик-анимация всегда (гейт скрытого окна снят решением владелицы):
-        // кадры запрашиваются и в фоне/другой Space.
-        let _ = paused;
-        skin_backend::tick_element(viewer).into_any_element()
+        // Анимируется всегда, в т.ч. без фокуса (решение владелицы): отмечаем,
+        // что персонаж на экране, и тикер попросит следующий кадр.
+        self.skin_visible = true;
+        viewer.into_any_element()
     }
 }
