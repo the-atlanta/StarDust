@@ -2,6 +2,10 @@
 #   powershell -ExecutionPolicy Bypass -File installer\package-windows.ps1 -Version 0.2.0
 # Нужны: cargo, dotnet, zip. Приватный ключ подписи — STARDUST_SIGNING_SEED_HEX
 # (без него скрипт подпишет тестовым ключом и честно предупредит).
+# Телеметрия ОБТ запекается в бинари из env вызывающего (в git ключей нет):
+#   STARDUST_HYPERDX_ENDPOINT=https://telemetry.qsx.ltd/v1/logs
+#   STARDUST_HYPERDX_API_KEY=<ingestion key>
+# Уровень по умолчанию для ОБТ — debug, окружение — obt (задаём ниже, если не заданы).
 param(
   [Parameter(Mandatory = $true)][string]$Version,
   [string]$Out = "installer\out"
@@ -9,6 +13,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
 Set-Location $root
+
+# Телеметрия ОБТ: уровень debug по умолчанию (перекрывается env вызывающего);
+# эндпоинт/ключ HDX приходят из env и запекаются в бинари при сборке cargo.
+if (-not $env:STARDUST_TELEMETRY_LEVEL) { $env:STARDUST_TELEMETRY_LEVEL = 'debug' }
+if (-not $env:STARDUST_HYPERDX_API_KEY) {
+  Write-Warning "STARDUST_HYPERDX_API_KEY не задан: HDX-телеметрия в пакете будет выключена"
+}
 
 Write-Host "== 1/5 сборка ядра и GPUI =="
 cargo build --release -p stardust-core -p stardust-gpui
