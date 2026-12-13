@@ -1,0 +1,13 @@
+[package]
+name = "stardust-telemetry"
+description = "Dual-backend telemetry (HyperDX OTLP / Rustrak Sentry protocol) with auto-selection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["hyperdx", "rustrak"]
+hyperdx = []
+rustrak = []
+
+[dependencies]

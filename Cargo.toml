@@ -9,6 +9,7 @@ members = [
     "crates/skin-render",
     "crates/skin-cli",
     "crates/update-sign",
+    "crates/telemetry",
     "installer",
 ]
 
