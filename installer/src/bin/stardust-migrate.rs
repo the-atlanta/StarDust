@@ -111,20 +111,29 @@ fn run_dry(legacy_dir: &Path) {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    let code = {
+        let _telemetry = stardust_telemetry::init(stardust_telemetry::TelemetryConfig::from_env(), "migrator");
+        run_migrator().await
+    };
+    stardust_telemetry::flush_current(std::time::Duration::from_secs(2));
+    std::process::exit(code);
+}
+
+async fn run_migrator() -> i32 {
     let (legacy_arg, data_arg, dry_run) = match parse_args() {
         Ok(parsed) => parsed,
         Err(err) => {
             eprintln!("{err}");
-            std::process::exit(2);
+            return 2;
         }
     };
     let Some(legacy_dir) = legacy_arg.or_else(DataPaths::legacy_launcher_dir) else {
         eprintln!("Не нашёл папку старого лаунчера (ProjectDirs недоступен)");
-        std::process::exit(1);
+        return 1;
     };
     if dry_run {
         run_dry(&legacy_dir);
-        return;
+        return 0;
     }
     let data_dir = data_arg
         .or_else(|| std::env::var_os("STARDUST_DATA_DIR").map(PathBuf::from))
@@ -151,8 +160,9 @@ async fn main() {
         Ok(true) => println!("Вход: перенесён из старого лаунчера, заново входить не нужно."),
         Ok(false) => println!("Вход: не перенесён (уже есть свой или старого входа нет)."),
         Err(err) => {
+            stardust_telemetry::capture_error(&err, "import");
             eprintln!("Вход: ошибка переноса code={}", err.code);
-            std::process::exit(1);
+            return 1;
         }
     }
 
@@ -165,8 +175,9 @@ async fn main() {
                 if names.is_empty() {
                     println!("Настройки: переносить нечего.");
                 } else if let Err(err) = settings.patch(patch).await {
+                    stardust_telemetry::capture_error(&err, "settings patch");
                     eprintln!("Настройки: ошибка code={}", err.code);
-                    std::process::exit(1);
+                    return 1;
                 } else {
                     println!("Настройки: перенесено полей: {:?}", names);
                 }
@@ -176,6 +187,7 @@ async fn main() {
         Err(_) => println!("Настройки: файл старого лаунчера не найден."),
     }
     println!("Старые файлы не изменены. Новый лаунчер можно запускать.");
+    0
 }
 
 #[cfg(test)]

@@ -44,6 +44,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
+    stardust_telemetry::init(stardust_telemetry::TelemetryConfig::from_env(), "stardust-core");
     let config = Config::load()?;
     let addr: SocketAddr = config.grpc_addr.parse()?;
 

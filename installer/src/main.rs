@@ -65,6 +65,15 @@ fn parse_args(args: &[String]) -> std::result::Result<Opts, String> {
 }
 
 fn main() {
+    let code = {
+        let _telemetry = stardust_telemetry::init(stardust_telemetry::TelemetryConfig::from_env(), "installer");
+        real_main()
+    };
+    stardust_telemetry::flush_current(std::time::Duration::from_secs(2));
+    std::process::exit(code);
+}
+
+fn real_main() -> i32 {
     let argv0 = std::env::args().next().unwrap_or_default();
     let argv0_name = Path::new(&argv0)
         .file_name()
@@ -75,7 +84,7 @@ fn main() {
         Ok(opts) => opts,
         Err(err) => {
             eprintln!("{err}");
-            std::process::exit(2);
+            return 2;
         }
     };
     if argv0_name.contains("gpui") {
@@ -86,10 +95,12 @@ fn main() {
         || argv0_name.contains("installer");
     let root = opts.dir.clone().unwrap_or_else(default_install_dir);
     if let Err(err) = run(&root, &opts, install_mode) {
+        stardust_telemetry::capture_error(&err, "installer run");
         eprintln!("Ошибка: {err}");
         eprintln!("Старый лаунчер не тронут. Можно вернуться в него и написать в поддержку.");
-        std::process::exit(1);
+        return 1;
     }
+    0
 }
 
 fn run(root: &Path, opts: &Opts, install_mode: bool) -> Result<()> {

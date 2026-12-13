@@ -169,6 +169,14 @@ impl LogHub {
         let mut input = input;
         input.message = redact(&input.message);
         let record = record_memory(&self.inner, self.clock.now_ms(), input);
+        let mapped_level = match record.level {
+            LogLevelDomain::Trace => stardust_telemetry::LogLevel::Trace,
+            LogLevelDomain::Debug => stardust_telemetry::LogLevel::Debug,
+            LogLevelDomain::Info => stardust_telemetry::LogLevel::Info,
+            LogLevelDomain::Warn => stardust_telemetry::LogLevel::Warn,
+            LogLevelDomain::Error => stardust_telemetry::LogLevel::Error,
+        };
+        stardust_telemetry::capture_message(mapped_level, &record.target, &record.message);
         if let Some(tx) = &self.file_tx {
             if let Ok(line) = serde_json::to_string(&record) {
                 let _ = tx.try_send(format!("{line}\n"));

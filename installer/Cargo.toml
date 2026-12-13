@@ -15,6 +15,7 @@ path = "src/bin/sign-manifest.rs"
 
 [dependencies]
 ed25519-dalek = "2"
+stardust-telemetry = { path = "../crates/telemetry" }
 stardust-core = { path = "../core" }
 directories = "5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

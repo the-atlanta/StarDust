@@ -74,6 +74,7 @@ fn join_taskbar_group() {
 }
 
 fn main() {
+    let _telemetry = stardust_telemetry::init(stardust_telemetry::TelemetryConfig::from_env(), "gpui");
     core_process::ensure();
     #[cfg(windows)]
     join_taskbar_group();
@@ -81,7 +82,14 @@ fn main() {
     if let Some(out_dir) = crate::env_gate::var("STARDUST_GPUI_RENDER_FRAMES") {
         match render_dump::run(&out_dir) {
             Ok(frames) => eprintln!("render-dump done: {frames} frames"),
-            Err(error) => eprintln!("render-dump failed: {error}"),
+            Err(error) => {
+                stardust_telemetry::capture_message(
+                    stardust_telemetry::LogLevel::Error,
+                    "gpui::render_dump",
+                    &format!("render-dump failed: {error}"),
+                );
+                eprintln!("render-dump failed: {error}")
+            }
         }
         return;
     }
