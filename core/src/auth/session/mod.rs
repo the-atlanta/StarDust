@@ -132,6 +132,7 @@ mod actor;
 mod flow;
 mod inner_a;
 mod inner_b;
+mod legacy_import;
 mod link;
 
 
@@ -139,5 +140,7 @@ mod link;
 mod tests;
 #[cfg(test)]
 mod tests2;
+#[cfg(test)]
+mod tests_import;
 #[cfg(test)]
 mod tests_link;

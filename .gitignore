@@ -3,6 +3,8 @@ target/
 dist/
 build/
 out/
+installer/assets/stardust-core.exe
+installer/out/
 
 # Зависимости
 node_modules/

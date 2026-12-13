@@ -1,0 +1,11 @@
+[package]
+name = "stardust-update-sign"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ed25519-dalek = "2"
+serde = { version = "1.0.229", features = ["derive"] }
+blake3 = "1.8.9"
+tracing = { workspace = true }

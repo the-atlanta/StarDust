@@ -133,6 +133,14 @@ impl DataPaths {
         self.root.join("queues.redb")
     }
 
+    /// Папка данных старого лаунчера — источник автопереноса входа.
+    /// Windows/`%APPDATA%\com.stardust.launcher`, macOS
+    /// `~/Library/Application Support/com.stardust.launcher`.
+    pub fn legacy_launcher_dir() -> Option<PathBuf> {
+        directories::ProjectDirs::from("com", "stardust", "launcher")
+            .map(|dirs| dirs.config_dir().to_path_buf())
+    }
+
     /// Файл-указатель на выбранный пользователем data dir (за пределами
     /// data dir не живёт — потому отдельный от `settings`).
     pub fn data_location_file() -> PathBuf {

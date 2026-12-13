@@ -123,6 +123,30 @@ async fn build() -> Result<BuiltCore, Box<dyn std::error::Error>> {
         Arc::new(SystemIdGen),
         Some(logs.clone()),
     );
+    // Автоперенос входа старого лаунчера: тестер не должен входить заново.
+    if let Some(legacy_dir) = DataPaths::legacy_launcher_dir() {
+        match auth.import_legacy_session(&legacy_dir).await {
+            Ok(true) => logs.record(LogRecordInput {
+                level: LogLevelDomain::Info,
+                source: LogSourceDomain::Core,
+                target: "stardust::auth".to_string(),
+                message: "auth: вход старого лаунчера перенесён".to_string(),
+                operation_id: None,
+                instance_key: None,
+                session_id: None,
+            }),
+            Ok(false) => {}
+            Err(err) => logs.record(LogRecordInput {
+                level: LogLevelDomain::Warn,
+                source: LogSourceDomain::Core,
+                target: "stardust::auth".to_string(),
+                message: format!("auth: перенос входа не удался code={}", err.code),
+                operation_id: None,
+                instance_key: None,
+                session_id: None,
+            }),
+        }
+    }
     let manifest_token_source: Arc<dyn stardust_core::modpack::manifest::ManifestTokenSource> =
         Arc::new(auth.clone());
     let fetcher = Arc::new(stardust_core::modpack::manifest::ManifestFetcher::new(
