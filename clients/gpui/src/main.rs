@@ -91,6 +91,7 @@ fn main() {
                 eprintln!("render-dump failed: {error}")
             }
         }
+        stardust_telemetry::flush_current(std::time::Duration::from_secs(2));
         return;
     }
     skin::gpu::prewarm();
@@ -144,4 +145,5 @@ fn main() {
             cx.activate(true);
         }
     });
+    stardust_telemetry::flush_current(std::time::Duration::from_secs(2));
 }
