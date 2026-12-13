@@ -15,6 +15,46 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <!-- Телеметрия: оба репортера живут в библиотеке; App ходит транзитивно. -->
+    <PackageReference Include="OpenTelemetry" Version="1.*" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.*" />
+    <PackageReference Include="Sentry" Version="5.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StardustClient.Tests" />
+  </ItemGroup>
+
+  <!-- Запечённая при сборке телеметрия (упаковка ОБТ): /p:SentryDsn=... и т.д. -->
+  <ItemGroup Condition="'$(SentryDsn)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>SentryDsn</_Parameter1>
+      <_Parameter2>$(SentryDsn)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup Condition="'$(SentryLevel)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>SentryLevel</_Parameter1>
+      <_Parameter2>$(SentryLevel)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TelemetryBackend)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TelemetryBackend</_Parameter1>
+      <_Parameter2>$(TelemetryBackend)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TelemetryHyperDxEndpoint)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TelemetryHyperDxEndpoint</_Parameter1>
+      <_Parameter2>$(TelemetryHyperDxEndpoint)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TelemetryHyperDxApiKey)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TelemetryHyperDxApiKey</_Parameter1>
+      <_Parameter2>$(TelemetryHyperDxApiKey)</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <!--

@@ -26,7 +26,16 @@ cargo build --release -p stardust-core -p stardust-gpui
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
 Write-Host "== 2/5 сборка WinUI =="
-dotnet build clients\windows-winui\Stardust.sln -c Release -p:Platform=x64
+# Телеметрия WinUI запекается MSBuild-пропами из env вызывающего (в git ключей нет);
+# каждый проп добавляем только когда его env непуст.
+$dotnetArgs = @("build", "clients\windows-winui\Stardust.sln", "-c", "Release", "-p:Platform=x64")
+if ($env:STARDUST_RUSTRAK_DSN) { $dotnetArgs += "/p:SentryDsn=$env:STARDUST_RUSTRAK_DSN" }
+elseif ($env:STARDUST_SENTRY_DSN) { $dotnetArgs += "/p:SentryDsn=$env:STARDUST_SENTRY_DSN" }
+if ($env:STARDUST_TELEMETRY_LEVEL) { $dotnetArgs += "/p:SentryLevel=$env:STARDUST_TELEMETRY_LEVEL" }
+if ($env:STARDUST_HYPERDX_ENDPOINT) { $dotnetArgs += "/p:TelemetryHyperDxEndpoint=$env:STARDUST_HYPERDX_ENDPOINT" }
+if ($env:STARDUST_HYPERDX_API_KEY) { $dotnetArgs += "/p:TelemetryHyperDxApiKey=$env:STARDUST_HYPERDX_API_KEY" }
+if ($env:STARDUST_TELEMETRY_BACKEND) { $dotnetArgs += "/p:TelemetryBackend=$env:STARDUST_TELEMETRY_BACKEND" }
+dotnet @dotnetArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
 
 Write-Host "== 3/5 пакеты компонентов =="

@@ -32,4 +32,7 @@
     <ProjectReference Include="..\StardustClient\StardustClient.csproj" />
   </ItemGroup>
 
+  <!-- Sentry/OTel и запечённая телеметрия теперь живут в StardustClient:
+       библиотека владеет обоими репортерами, App получает пакеты транзитивно. -->
+
 </Project>
