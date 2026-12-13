@@ -1,7 +1,9 @@
-//! Бутстрап-установщик StarDust для Windows.
+//! Бутстрап-установщик StarDust.
 //!
-//! Тащит с собой ядро, клиент докачивает с `star.mitsuki.cc` по подписанному
-//! манифесту, ставит рядом со старым лаунчером и запускает.
+//! Внутри — только отдельная программа миграции: достаётся в папку
+//! установки и запускается отдельным процессом. Ядро и клиент качает
+//! с `star.mitsuki.cc` по подписанному манифесту, ставит рядом со старым
+//! лаунчером и запускает.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,9 +15,9 @@ use stardust_installer::manifest::parse_and_verify;
 use stardust_installer::{InstallError, Result, DEFAULT_MANIFEST_URL};
 use stardust_update_sign::compare_versions;
 
-/// Ядро внутри установщика. Пустой файл-заглушка на dev-сборке: тогда ядро
-/// приходит в пакете клиента.
-const BUNDLED_CORE: &[u8] = include_bytes!("../assets/stardust-core.exe");
+/// Мигратор внутри установщика: формально отдельная программа, по факту
+/// один файл у тестера. Пустой файл-заглушка на dev-сборке — шаг пропускается.
+const BUNDLED_MIGRATOR: &[u8] = include_bytes!("../assets/stardust-migrate.exe");
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -96,12 +98,6 @@ fn run(root: &Path, manifest_url: &str, check_only: bool, no_launch: bool) -> Re
     let _ = std::fs::remove_dir_all(&staging);
     println!("Распаковываем…");
     extract_zip(&package, &staging)?;
-    if !BUNDLED_CORE.is_empty() {
-        let core = staging.join("stardust-core.exe");
-        std::fs::write(&core, BUNDLED_CORE)
-            .map_err(|e| InstallError::new("installer.fs", format!("ядро: {e}")))?;
-        println!("Ядро из установщика: {} байт", BUNDLED_CORE.len());
-    }
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&staging, &target)
         .map_err(|e| InstallError::new("installer.fs", format!("фиксация версии: {e}")))?;
@@ -111,8 +107,35 @@ fn run(root: &Path, manifest_url: &str, check_only: bool, no_launch: bool) -> Re
         return Err(err);
     }
     println!("Установлено: {}", dto.version);
+    run_migration(root);
     create_shortcut(&target);
     launch(root, no_launch)
+}
+
+/// Достать вшитый мигратор в папку установки и запустить отдельным процессом.
+/// Ошибка миграции установку не валит: ядро при своём старте само переносит
+/// вход старого лаунчера.
+fn run_migration(root: &Path) {
+    if BUNDLED_MIGRATOR.is_empty() {
+        println!("Мигратор не вшит в эту сборку — пропуск (ядро перенесёт вход само).");
+        return;
+    }
+    let migrator = root.join("stardust-migrate.exe");
+    if let Err(err) = std::fs::write(&migrator, BUNDLED_MIGRATOR) {
+        eprintln!("Мигратор не распаковался: {err} (продолжаем без него)");
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&migrator, std::fs::Permissions::from_mode(0o755));
+    }
+    println!("Миграция старого входа…");
+    match Command::new(&migrator).status() {
+        Ok(status) if status.success() => println!("Миграция выполнена."),
+        Ok(status) => eprintln!("Мигратор завершился с кодом {status} — продолжим без него."),
+        Err(err) => eprintln!("Мигратор не запустился: {err} (продолжаем без него)"),
+    }
 }
 
 fn launch(root: &Path, no_launch: bool) -> Result<()> {

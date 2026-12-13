@@ -3,7 +3,7 @@ target/
 dist/
 build/
 out/
-installer/assets/stardust-core.exe
+installer/assets/stardust-migrate.exe
 installer/out/
 
 # Зависимости

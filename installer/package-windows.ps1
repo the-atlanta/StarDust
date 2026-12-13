@@ -30,13 +30,14 @@ $zip = Join-Path $www "client.zip"
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
 $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 
-Write-Host "== 4/5 установщик и мигратор =="
+Write-Host "== 4/5 мигратор внутрь установщика =="
+cargo build --release -p stardust-installer --bin stardust-migrate
+if ($LASTEXITCODE -ne 0) { throw "migrator build failed" }
 New-Item -ItemType Directory "installer\assets" -Force | Out-Null
-Copy-Item "target\release\stardust-core.exe" "installer\assets\stardust-core.exe" -Force
-cargo build --release -p stardust-installer
+Copy-Item "target\release\stardust-migrate.exe" "installer\assets\stardust-migrate.exe" -Force
+cargo build --release -p stardust-installer --bin stardust-installer
 if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
 Copy-Item "target\release\stardust-installer.exe" $www -Force
-Copy-Item "target\release\stardust-migrate.exe" $www -Force
 
 Write-Host "== 5/5 подпись манифеста =="
 $manifest = [ordered]@{
