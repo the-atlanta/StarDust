@@ -23,8 +23,9 @@ struct LoginView: View {
     @State private var mode: Mode = .login
     @State private var username = ""
     @State private var password = ""
-    /// Set while a password sign-in runs: only that flow accepts a code.
-    @State private var passwordFlow = false
+    /// While a Telegram-waiting sign-in runs (password 2FA or
+    /// passwordless), the bot code is accepted as a fallback to the
+    /// in-Telegram button — same as the old launcher's approval screen.
 
     var body: some View {
         VStack(spacing: 16) {
@@ -63,7 +64,6 @@ struct LoginView: View {
             }
 
             Button(mode == .register ? "Create account" : "Sign In") {
-                passwordFlow = mode == .login
                 Task {
                     if await app.authenticate(
                         username: username, password: password,
@@ -79,7 +79,7 @@ struct LoginView: View {
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier(AccessibilityID.authSubmit)
 
-            if passwordFlow, app.authBusy, app.telegramStatus != nil {
+            if app.authBusy, app.telegramStatus != nil {
                 TelegramCodeField()
             }
 
@@ -108,7 +108,6 @@ struct LoginView: View {
         VStack(spacing: 10) {
             Divider().frame(width: 280)
             Button("Sign in via Telegram") {
-                passwordFlow = false
                 Task {
                     if await app.signInViaTelegram(username: username) {
                         onSignedIn()

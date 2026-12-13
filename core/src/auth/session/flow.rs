@@ -70,7 +70,9 @@ pub(super) async fn execute_flow(
         );
         return;
     }
-    if flow == FlowKind::Login {
+    // Код из бота принимают все входные флоу (login 2FA, passwordless,
+    // register с challenge); сброс — через ConfirmPasswordReset, не сюда.
+    if !is_reset {
         inner.await_code(&op_id, &challenge.challenge_id);
     }
     inner.set_phase(&op_id, "auth.awaiting_telegram", 0.2);

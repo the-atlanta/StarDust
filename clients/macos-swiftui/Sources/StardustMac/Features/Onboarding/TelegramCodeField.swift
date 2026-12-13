@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The second factor of a password sign-in: type the code from the bot, or
-/// just press the allow button in Telegram (the sign-in keeps waiting).
+/// Telegram confirmation fallback: type the code from the bot (password
+/// 2FA or passwordless), or just press the allow button in Telegram
+/// (the sign-in keeps waiting).
 struct TelegramCodeField: View {
     @Environment(AppState.self) private var app
     @State private var code = ""

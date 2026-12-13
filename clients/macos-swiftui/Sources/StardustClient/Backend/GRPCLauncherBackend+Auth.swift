@@ -13,6 +13,7 @@ extension GRPCLauncherBackend {
             try await Stardust_Core_V1_AuthService.Client(wrapping: client)
                 .register(request: .init(message: Self.credentials(username, password)), options: options)
         }
+        resolvedKeyStore.authOperationID = started.operationID
         _ = try await awaitAuthOperation(started.operationID)
     }
 
@@ -42,6 +43,7 @@ extension GRPCLauncherBackend {
             try await Stardust_Core_V1_AuthService.Client(wrapping: client)
                 .startPasswordless(request: .init(message: request), options: options)
         }
+        resolvedKeyStore.authOperationID = started.operationID
         _ = try await awaitAuthOperation(started.operationID, progress: progress)
     }
 
