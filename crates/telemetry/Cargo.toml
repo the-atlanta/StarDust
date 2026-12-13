@@ -7,7 +7,12 @@ license.workspace = true
 
 [features]
 default = ["hyperdx", "rustrak"]
-hyperdx = []
-rustrak = []
+hyperdx = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:ureq"]
+rustrak = ["dep:sentry", "dep:ureq"]
 
 [dependencies]
+opentelemetry = { version = "0.33", features = ["logs"], optional = true }
+opentelemetry_sdk = { version = "0.33", features = ["logs"], optional = true }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["logs", "http-json", "reqwest-blocking-client"], optional = true }
+sentry = { version = "0.49", optional = true }
+ureq = { version = "2", optional = true }
