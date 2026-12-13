@@ -5838,11 +5838,14 @@ dependencies = [
 name = "stardust-installer"
 version = "0.1.0"
 dependencies = [
+ "directories",
  "ed25519-dalek",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "stardust-core",
  "stardust-update-sign",
+ "tokio",
  "ureq",
  "zip",
 ]
