@@ -1,0 +1,27 @@
+[package]
+name = "vello-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Свой workspace: пробный замер не трогает Cargo.lock репозитория.
+[workspace]
+
+[dependencies]
+glifo = "0.3.0"
+image = "0.25"
+pollster = "1.0.3"
+skrifa = "0.50.0"
+softbuffer = "0.4.8"
+vello = "0.12.1"
+vello_common = "0.2.0"
+vello_cpu = { version = "0.5.0", features = ["multithreading"] }
+vello_hybrid = "0.2.0"
+wgpu29 = { package = "wgpu", version = "29.0.3" }
+winit = "0.30.13"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
+panic = "abort"

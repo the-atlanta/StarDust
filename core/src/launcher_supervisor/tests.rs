@@ -109,6 +109,7 @@ fn switch_to_missing_binary_keeps_current_launcher() {
         LauncherPaths {
             macos: fake_launcher(&dir, "present-macos"),
             gpui: dir.join("missing-gpui"),
+            winui: dir.join("missing-winui"),
         },
         &dir,
     ));
@@ -161,6 +162,7 @@ fn missing_binary_is_typed_not_found() {
         LauncherPaths {
             macos: dir.join("no-such-binary"),
             gpui: dir.join("also-missing"),
+            winui: dir.join("missing-winui"),
         },
         &dir,
     ));

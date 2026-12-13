@@ -120,6 +120,7 @@ fn validate_key(key: &InstanceKey) -> Result<()> {
 
 mod act_a;
 mod act_b;
+mod pack_files;
 mod sync;
 
 use self::sync::run_sync;
