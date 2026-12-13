@@ -1,6 +1,14 @@
 import Foundation
 import StardustClient
 
+/// C-function entry point for the chained uncaught-exception handler.
+/// Kept as a free function so it can be installed as an
+/// `NSUncaughtExceptionHandler`; all it does is enqueue.
+private func telemetryUncaughtExceptionHandler(_ exception: NSException) {
+    TelemetryManager.handleUncaughtException(exception)
+}
+
+
 /// A telemetry backend that can receive errors and log messages.
 /// Mirror of the Rust `Reporter` trait.
 protocol TelemetryReporter: Sendable {
@@ -252,4 +260,61 @@ extension TelemetryManager {
         }
         return truncated
     }
+}
+
+extension TelemetryManager {
+    // MARK: - Uncaught NSException routing
+
+    private final class ExceptionHandlerBox: @unchecked Sendable {
+        var installed = false
+        var previous: NSUncaughtExceptionHandler?
+    }
+
+    private static let exceptionHandlerBox = ExceptionHandlerBox()
+    private static let exceptionHandlerLock = NSLock()
+
+    /// Install `telemetryUncaughtExceptionHandler` once, chaining any
+    /// previously installed handler. Signal-based crashes (SIGSEGV etc.
+    /// from native code) are deliberately NOT handled here: installing
+    /// sigaction handlers from Swift would need async-signal-safe
+    /// trampolines; that path remains SentryCrash's when Rustrak is
+    /// active and is uncaptured in HyperDX/off modes (documented
+    /// limitation).
+    static func installUncaughtExceptionHandler() {
+        exceptionHandlerLock.lock()
+        guard !exceptionHandlerBox.installed else {
+            exceptionHandlerLock.unlock()
+            return
+        }
+        exceptionHandlerBox.installed = true
+        exceptionHandlerBox.previous = NSGetUncaughtExceptionHandler()
+        exceptionHandlerLock.unlock()
+        NSSetUncaughtExceptionHandler(telemetryUncaughtExceptionHandler)
+    }
+
+    /// Route one uncaught exception into the manager queue (enqueue
+    /// only), then chain the previously installed handler, if any.
+    /// `routingTo` lets tests exercise this path without crashing.
+    static func handleUncaughtException(
+        _ exception: NSException,
+        routingTo manager: TelemetryManager? = nil
+    ) {
+        let target = manager ?? shared
+        target?.submitUncaughtException(exception)
+        exceptionHandlerLock.lock()
+        let previous = exceptionHandlerBox.previous
+        exceptionHandlerLock.unlock()
+        previous?(exception)
+    }
+
+    private func submitUncaughtException(_ exception: NSException) {
+        let captured = CapturedTelemetryError(
+            typeName: Self.errorTypeToken(exception.name.rawValue),
+            message: exception.reason ?? exception.description,
+            stacktrace: Self.truncateLineBoundary(
+                exception.callStackSymbols.joined(separator: "\n"), maxChars: 8192),
+            context: "uncaughtException")
+        submit(.error(captured))
+    }
+
 }

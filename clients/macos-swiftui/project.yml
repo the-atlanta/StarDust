@@ -120,15 +120,16 @@ targets:
     dependencies:
       - target: StardustClient
         embed: true
+      # Sentry (static XCFramework) and OpenTelemetryApi/Sdk (automatic/
+      # static libraries) must LINK only, not embed: embedding static
+      # products fails in the Embed Frameworks phase (no .framework to
+      # copy). Only the dynamic StardustClient.framework is embedded.
       - package: Sentry
         product: Sentry
-        embed: true
       - package: OpenTelemetryCore
         product: OpenTelemetryApi
-        embed: true
       - package: OpenTelemetryCore
         product: OpenTelemetrySdk
-        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.stardust.launcher

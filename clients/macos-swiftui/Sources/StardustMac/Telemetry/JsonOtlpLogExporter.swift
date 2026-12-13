@@ -20,11 +20,13 @@ final class JsonOtlpLogExporter: LogRecordExporter, @unchecked Sendable {
     private let endpoint: URL
     private let apiKey: String
     private let timeout: TimeInterval
+    private let session: URLSession
 
-    init(endpoint: URL, apiKey: String, timeout: TimeInterval) {
+    init(endpoint: URL, apiKey: String, timeout: TimeInterval, session: URLSession = .shared) {
         self.endpoint = endpoint
         self.apiKey = apiKey
         self.timeout = timeout
+        self.session = session
     }
 
     func export(logRecords: [ReadableLogRecord], explicitTimeout: TimeInterval?) -> ExportResult {
@@ -39,7 +41,7 @@ final class JsonOtlpLogExporter: LogRecordExporter, @unchecked Sendable {
 
         let semaphore = DispatchSemaphore(value: 0)
         var result: ExportResult = .failure
-        let task = URLSession.shared.dataTask(with: request) { _, response, error in
+        let task = session.dataTask(with: request) { _, response, error in
             if error == nil,
                 let http = response as? HTTPURLResponse,
                 (200..<300).contains(http.statusCode)

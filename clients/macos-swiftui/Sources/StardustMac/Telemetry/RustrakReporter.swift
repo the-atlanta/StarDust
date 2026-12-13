@@ -48,12 +48,6 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
             completedFlag = true
             lock.unlock()
         }
-
-        var isCompleted: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return completedFlag
-        }
     }
 
     private static let sharedState = StartState()
@@ -121,7 +115,9 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
                     options.attachStacktrace = false
                     options.enableUncaughtNSExceptionReporting = false
                     options.beforeSend = { event in
-                        event.level.rawValue >= thresholdRawValue ? event : nil
+                        RustrakReporter.passesThreshold(
+                            eventLevelRawValue: event.level.rawValue,
+                            thresholdRawValue: thresholdRawValue) ? event : nil
                     }
                 }
             }
@@ -161,6 +157,13 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
         }
         guard enabledCheck() else { return }
         flushAction(max(0, deadline.timeIntervalSinceNow))
+    }
+
+    /// The `beforeSend` level predicate (rawValue compare, as the
+    /// original direct Sentry init did), extracted for testability and
+    /// used by the production closure above.
+    static func passesThreshold(eventLevelRawValue: UInt, thresholdRawValue: UInt) -> Bool {
+        eventLevelRawValue >= thresholdRawValue
     }
 
     /// Map a telemetry level to a Sentry level (Rust `sentry_level`):
@@ -233,12 +236,31 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
     private func dispatchWhenEnabled(attemptsLeft: Int, _ action: @escaping () -> Void) {
         workQueue.async { [weak self] in
             guard let self else { return }
-            if attemptsLeft <= 0 || self.enabledCheck() {
+            if self.enabledCheck() {
                 action()
+            } else if attemptsLeft <= 0 {
+                // Never execute the capture against a hub that is not
+                // installed: drop it and say so once.
+                self.warnDroppedCaptureOnce()
             } else {
                 self.dispatchWhenEnabled(attemptsLeft: attemptsLeft - 1, action)
             }
         }
+    }
+
+    private func warnDroppedCaptureOnce() {
+        lock.lock()
+        if warnedAboutMismatch {
+            lock.unlock()
+            return
+        }
+        warnedAboutMismatch = true
+        lock.unlock()
+        ClientLogStore.shared.append(
+            source: .launcher,
+            level: .warn,
+            target: "telemetry",
+            message: "telemetry: rustrak capture dropped; SDK start did not complete")
     }
 
     private func ensureStartScheduled() {

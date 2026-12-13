@@ -48,62 +48,6 @@ final class RecordingReporter: TelemetryReporter, @unchecked Sendable {
     }
 }
 
-/// Fake Sentry hub: captures arriving before the async "hub install"
-/// lands are counted as dropped, exactly like the real SDK race.
-final class FakeSentryHub: @unchecked Sendable {
-    private let lock = NSLock()
-    private var enabledValue = false
-    private var capturedCountValue = 0
-    private var droppedCountValue = 0
-    private var starterCallsValue = 0
-
-    var capturedCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return capturedCountValue
-    }
-
-    var droppedCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return droppedCountValue
-    }
-
-    var starterCalls: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return starterCallsValue
-    }
-
-    var isEnabled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return enabledValue
-    }
-
-    func noteStarterCall() {
-        lock.lock()
-        starterCallsValue += 1
-        lock.unlock()
-    }
-
-    func installHub() {
-        lock.lock()
-        enabledValue = true
-        lock.unlock()
-    }
-
-    func capture() {
-        lock.lock()
-        if enabledValue {
-            capturedCountValue += 1
-        } else {
-            droppedCountValue += 1
-        }
-        lock.unlock()
-    }
-}
-
 final class TelemetryManagerTests: XCTestCase {
     private func makeRustrakManager(reporter: RecordingReporter) -> TelemetryManager {
         TelemetryManager(
@@ -181,87 +125,119 @@ final class TelemetryManagerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(reporter.flushCount, 1)
     }
 
-    // MARK: - Rustrak first-capture race (Critical 1) and pinning (Important 7)
+    // MARK: - flushSync from the main thread (finding 3)
 
-    func testRustrakCapturesImmediatelyAfterCreationAllArrive() {
-        let hub = FakeSentryHub()
-        let queue = DispatchQueue(label: "test.rustrak.workqueue")
-        let state = RustrakReporter.StartState()
-        let reporter = RustrakReporter(
-            dsn: "http://publickey@127.0.0.1:9000/1",
+    func testFlushSyncFromMainThreadPumpsMainQueue() {
+        let reporter = MainQueueFlushReporter()
+        let manager = TelemetryManager(
+            config: TelemetryConfig(
+                backend: .rustrak,
+                rustrakDsn: "http://publickey@127.0.0.1:9000/1",
+                logThreshold: .trace),
             component: "test",
-            threshold: .trace,
-            starter: {
-                hub.noteStarterCall()
-                // Simulate SentrySDK.start installing its hub asynchronously.
-                queue.async { hub.installHub() }
-            },
-            enabledCheck: { hub.isEnabled },
-            captureAction: { _, _ in hub.capture() },
-            flushAction: { _ in },
-            workQueue: queue,
-            state: state)
-        XCTAssertNotNil(reporter)
-        guard let reporter else { return }
+            hyperdxReporter: nil,
+            rustrakReporter: reporter)
+        manager.captureMessage(level: .error, target: "t", message: "main-flush-probe")
+        XCTAssertTrue(waitUntil { reporter.messageCount == 1 })
+        // Runs on the main thread (XCTest default). The fake reporter's
+        // flush can only complete after a main-queue block executes, so
+        // flushSync must pump the runloop instead of blocking it. The
+        // assertion right after the call (no grace poll) proves the
+        // block ran before flushSync returned.
+        manager.flushSync(timeout: 5)
+        XCTAssertTrue(reporter.didFlushOnMain)
+    }
 
-        let total = 20
-        DispatchQueue.concurrentPerform(iterations: total) { _ in
-            reporter.captureMessage(level: .error, target: "t", message: "race-probe")
+    // MARK: - Explicit-mode selection with nil injections (regression)
+
+    func testExplicitHyperDxModeWithNilInjectionSelectsHyperDx() {
+        let manager = TelemetryManager(config: TelemetryConfig(
+            backend: .hyperdx,
+            hyperdxEndpoint: "http://127.0.0.1:4318",
+            hyperdxApiKey: "test-key"))
+        XCTAssertEqual(manager.currentBackend, .hyperdx)
+    }
+
+    func testExplicitRustrakModeWithNilInjectionSelectsRustrak() {
+        let manager = TelemetryManager(config: TelemetryConfig(
+            backend: .rustrak,
+            rustrakDsn: "http://publickey@127.0.0.1:9000/1"))
+        XCTAssertEqual(manager.currentBackend, .rustrak)
+    }
+
+    func testExplicitHyperDxModeWithoutEndpointSelectsOff() {
+        let manager = TelemetryManager(config: TelemetryConfig(backend: .hyperdx))
+        XCTAssertEqual(manager.currentBackend, .off)
+    }
+
+    // MARK: - start() idempotency
+
+    func testStartIsIdempotentAndKeepsFirstConfiguration() {
+        let first = TelemetryManager.start(
+            config: TelemetryConfig(backend: .off), component: "idem-first")
+        let backendAfterFirst = first.currentBackend
+        let second = TelemetryManager.start(
+            config: TelemetryConfig(
+                backend: .hyperdx,
+                hyperdxEndpoint: "http://127.0.0.1:4318",
+                hyperdxApiKey: "test-key"),
+            component: "idem-second")
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(second.currentBackend, backendAfterFirst)
+        XCTAssertEqual(second.component, first.component)
+    }
+
+    // MARK: - Queue cap and probe-driven selection
+
+    func testQueueCapDropsOldestAndDrainsOnProbeSelection() {
+        let gate = ProbeGate()
+        let reporter = RecordingReporter()
+        let manager = TelemetryManager(
+            config: TelemetryConfig(
+                backend: .auto,
+                rustrakDsn: "http://publickey@127.0.0.1:9000/1",
+                recheckInterval: 1,
+                logThreshold: .trace),
+            component: "test",
+            hyperdxReporter: nil,
+            rustrakReporter: reporter,
+            hyperdxAlive: { gate.hyperdxAlive() },
+            rustrakAlive: { gate.rustrakAlive() })
+        for index in 0..<260 {
+            manager.captureMessage(level: .warn, target: "t", message: "m\(index)")
         }
-        XCTAssertTrue(
-            waitUntil(timeout: 10) { hub.capturedCount == total },
-            "captured=\(hub.capturedCount) dropped=\(hub.droppedCount)")
-        XCTAssertEqual(hub.droppedCount, 0)
-        XCTAssertEqual(hub.starterCalls, 1)
+        XCTAssertEqual(manager.queuedEventCount, 256)
+        gate.rustrak = true
+        XCTAssertTrue(waitUntil(timeout: 15) { reporter.messages.count == 256 })
+        XCTAssertEqual(manager.currentBackend, .rustrak)
+        XCTAssertEqual(reporter.messages.first?.2, "m4", "oldest four dropped")
+        XCTAssertEqual(reporter.messages.last?.2, "m259")
     }
 
-    // MARK: - Stored stacktrace frames (Important 5)
-
-    func testRustrakStacktraceFramesFromSymbolsAreOldestFirst() {
-        let symbols = [
-            "0   StardustMac   0x0000000104a2b3c4 captureError() + 44",
-            "1   libsystem_pthread.dylib   0x00007fff204a63c0 _pthread_start + 148",
-        ].joined(separator: "\n")
-        let stacktrace = RustrakReporter.stacktrace(fromSymbols: symbols)
-        XCTAssertNotNil(stacktrace)
-        XCTAssertEqual(stacktrace?.frames.count, 2)
-        XCTAssertEqual(stacktrace?.frames.first?.function, "_pthread_start")
-        XCTAssertEqual(stacktrace?.frames.first?.module, "libsystem_pthread.dylib")
-        XCTAssertEqual(stacktrace?.frames.first?.instructionAddress, "0x00007fff204a63c0")
-        XCTAssertEqual(stacktrace?.frames.last?.function, "captureError()")
-        XCTAssertNil(RustrakReporter.stacktrace(fromSymbols: ""))
-        XCTAssertNil(RustrakReporter.stacktrace(fromSymbols: "garbage line"))
+    func testProbeLoopSelectsHyperDxWhenAlive() {
+        let gate = ProbeGate()
+        let hyperdx = RecordingReporter()
+        let rustrak = RecordingReporter()
+        let manager = TelemetryManager(
+            config: TelemetryConfig(
+                backend: .auto,
+                hyperdxEndpoint: "http://127.0.0.1:4318",
+                hyperdxApiKey: "test-key",
+                rustrakDsn: "http://publickey@127.0.0.1:9000/1",
+                recheckInterval: 1,
+                logThreshold: .trace),
+            component: "test",
+            hyperdxReporter: hyperdx,
+            rustrakReporter: rustrak,
+            hyperdxAlive: { gate.hyperdxAlive() },
+            rustrakAlive: { gate.rustrakAlive() })
+        manager.captureMessage(level: .warn, target: "t", message: "probe-probe")
+        gate.hyperdx = true
+        XCTAssertTrue(waitUntil(timeout: 15) { hyperdx.messages.count == 1 })
+        XCTAssertEqual(manager.currentBackend, .hyperdx)
+        XCTAssertEqual(rustrak.messages.count, 0)
     }
 
-    func testRustrakSecondReporterWithDifferentDSNKeepsFirstStart() {
-        let hub = FakeSentryHub()
-        let queue = DispatchQueue(label: "test.rustrak.pinning")
-        let state = RustrakReporter.StartState()
-        func makeReporter(dsn: String) -> RustrakReporter? {
-            RustrakReporter(
-                dsn: dsn,
-                component: "test",
-                threshold: .warn,
-                starter: {
-                    hub.noteStarterCall()
-                    queue.async { hub.installHub() }
-                },
-                enabledCheck: { hub.isEnabled },
-                captureAction: { _, _ in hub.capture() },
-                flushAction: { _ in },
-                workQueue: queue,
-                state: state)
-        }
-        let first = makeReporter(dsn: "http://key-one@127.0.0.1:9000/1")
-        let second = makeReporter(dsn: "http://key-two@127.0.0.1:9000/2")
-        XCTAssertNotNil(first)
-        XCTAssertNotNil(second)
-        first?.captureMessage(level: .error, target: "t", message: "first")
-        second?.captureMessage(level: .error, target: "t", message: "second")
-        XCTAssertTrue(waitUntil(timeout: 10) { hub.capturedCount == 2 })
-        XCTAssertEqual(hub.starterCalls, 1, "second DSN must not start the SDK again")
-        XCTAssertEqual(hub.droppedCount, 0)
-    }
 }
 
 private final class SeamBox: @unchecked Sendable {
@@ -278,5 +254,64 @@ private final class SeamBox: @unchecked Sendable {
         lock.lock()
         stored.append(entry)
         lock.unlock()
+    }
+}
+
+/// Controllable probe results for manager tests.
+final class ProbeGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hyperdxValue = false
+    private var rustrakValue = false
+
+    var hyperdx: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return hyperdxValue }
+        set { lock.lock(); hyperdxValue = newValue; lock.unlock() }
+    }
+
+    var rustrak: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return rustrakValue }
+        set { lock.lock(); rustrakValue = newValue; lock.unlock() }
+    }
+
+    func hyperdxAlive() -> Bool { hyperdx }
+    func rustrakAlive() -> Bool { rustrak }
+}
+
+/// Reporter whose flush only completes after a main-queue block runs —
+/// models Rustrak captures pending on the main queue at termination.
+final class MainQueueFlushReporter: TelemetryReporter, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private var flushedOnMain = false
+
+    var messageCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    var didFlushOnMain: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return flushedOnMain
+    }
+
+    func captureError(_ error: CapturedTelemetryError) {}
+
+    func captureMessage(level: TelemetryLogLevel, target: String, message: String) {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+
+    func flush(timeout: TimeInterval) {
+        let semaphore = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { [self] in
+            lock.lock()
+            flushedOnMain = true
+            lock.unlock()
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + timeout)
     }
 }

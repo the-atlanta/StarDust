@@ -1,15 +1,10 @@
 import Foundation
 import StardustClient
 
-/// C-function entry point for the chained uncaught-exception handler.
-/// Kept as a free function so it can be installed as an
-/// `NSUncaughtExceptionHandler`; all it does is enqueue.
-private func telemetryUncaughtExceptionHandler(_ exception: NSException) {
-    TelemetryManager.handleUncaughtException(exception)
-}
-
 /// One queued event; the dispatcher sends these to the active reporter.
-private enum CapturedEvent: Sendable {
+/// Internal so the TelemetryManager extension in Telemetry.swift
+/// (uncaught-exception routing) can enqueue events.
+enum CapturedEvent: Sendable {
     case error(CapturedTelemetryError)
     case message(level: TelemetryLogLevel, target: String, message: String)
 }
@@ -54,65 +49,13 @@ final class TelemetryManager: @unchecked Sendable {
         return instance
     }
 
-    // MARK: - Uncaught NSException routing
-
-    private final class ExceptionHandlerBox: @unchecked Sendable {
-        var installed = false
-        var previous: NSUncaughtExceptionHandler?
-    }
-
-    private static let exceptionHandlerBox = ExceptionHandlerBox()
-    private static let exceptionHandlerLock = NSLock()
-
-    /// Install `telemetryUncaughtExceptionHandler` once, chaining any
-    /// previously installed handler. Signal-based crashes (SIGSEGV etc.
-    /// from native code) are deliberately NOT handled here: installing
-    /// sigaction handlers from Swift would need async-signal-safe
-    /// trampolines; that path remains SentryCrash's when Rustrak is
-    /// active and is uncaptured in HyperDX/off modes (documented
-    /// limitation).
-    static func installUncaughtExceptionHandler() {
-        exceptionHandlerLock.lock()
-        guard !exceptionHandlerBox.installed else {
-            exceptionHandlerLock.unlock()
-            return
-        }
-        exceptionHandlerBox.installed = true
-        exceptionHandlerBox.previous = NSGetUncaughtExceptionHandler()
-        exceptionHandlerLock.unlock()
-        NSSetUncaughtExceptionHandler(telemetryUncaughtExceptionHandler)
-    }
-
-    /// Route one uncaught exception into the manager queue (enqueue
-    /// only), then chain the previously installed handler, if any.
-    /// `routingTo` lets tests exercise this path without crashing.
-    static func handleUncaughtException(
-        _ exception: NSException,
-        routingTo manager: TelemetryManager? = nil
-    ) {
-        let target = manager ?? shared
-        target?.submitUncaughtException(exception)
-        exceptionHandlerLock.lock()
-        let previous = exceptionHandlerBox.previous
-        exceptionHandlerLock.unlock()
-        previous?(exception)
-    }
-
-    private func submitUncaughtException(_ exception: NSException) {
-        let captured = CapturedTelemetryError(
-            typeName: Self.errorTypeToken(exception.name.rawValue),
-            message: exception.reason ?? exception.description,
-            stacktrace: Self.truncateLineBoundary(
-                exception.callStackSymbols.joined(separator: "\n"), maxChars: 8192),
-            context: "uncaughtException")
-        submit(.error(captured))
-    }
-
     let config: TelemetryConfig
     let component: String
 
     private let hyperdxReporter: (any TelemetryReporter)?
     private let rustrakReporter: (any TelemetryReporter)?
+    private let hyperdxAliveProbe: () async -> Bool
+    private let rustrakAliveProbe: () async -> Bool
 
     private let lock = NSLock()
     private var current: TelemetryBackend
@@ -128,7 +71,9 @@ final class TelemetryManager: @unchecked Sendable {
         config: TelemetryConfig,
         component: String = "swiftui",
         hyperdxReporter: (any TelemetryReporter)? = nil,
-        rustrakReporter: (any TelemetryReporter)? = nil
+        rustrakReporter: (any TelemetryReporter)? = nil,
+        hyperdxAlive: (() async -> Bool)? = nil,
+        rustrakAlive: (() async -> Bool)? = nil
     ) {
         self.config = config
         self.component = component
@@ -136,10 +81,17 @@ final class TelemetryManager: @unchecked Sendable {
             ?? Self.buildHyperDxReporter(config: config, component: component)
         self.rustrakReporter = rustrakReporter
             ?? Self.buildRustrakReporter(config: config, component: component)
+        self.hyperdxAliveProbe = hyperdxAlive
+            ?? { await TelemetryProbe.probeHyperDx(config: config) }
+        self.rustrakAliveProbe = rustrakAlive
+            ?? { await TelemetryProbe.probeRustrak(config: config) }
+        // NOTE: read the built properties (self.*), not the injection
+        // parameters — production passes nil injections and explicit
+        // modes must still select their built reporter.
         switch config.backend {
-        case .hyperdx where hyperdxReporter != nil:
+        case .hyperdx where self.hyperdxReporter != nil:
             current = .hyperdx
-        case .rustrak where rustrakReporter != nil:
+        case .rustrak where self.rustrakReporter != nil:
             current = .rustrak
         default:
             current = .off
@@ -201,18 +153,37 @@ final class TelemetryManager: @unchecked Sendable {
     /// Synchronous bounded flush for termination paths: runs the async
     /// flush on a detached task and waits up to `timeout` for it. Used
     /// by the app's `willTerminate` observer.
+    ///
+    /// From the main thread this must NOT semaphore-block: Rustrak
+    /// captures are dispatched onto the main queue, so blocking it
+    /// would starve the very captures being flushed (and `isDrained`
+    /// already reports true once they are merely enqueued). Instead,
+    /// pump the main runloop in small increments until the flush
+    /// completes or the deadline passes, letting queued main-queue
+    /// blocks execute. Off-main callers keep the plain semaphore wait.
     func flushSync(timeout: TimeInterval = 2) {
         let semaphore = DispatchSemaphore(value: 0)
         Task.detached { [self] in
             await flush(timeout: timeout)
             semaphore.signal()
         }
-        _ = semaphore.wait(timeout: .now() + timeout)
+        if Thread.isMainThread {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if semaphore.wait(timeout: .now() + 0.005) == .success { return }
+                _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005))
+            }
+            _ = semaphore.wait(timeout: .now())
+        } else {
+            _ = semaphore.wait(timeout: .now() + timeout)
+        }
     }
 
     // MARK: - Queue submission
 
-    private func submit(_ event: CapturedEvent) {
+    // Internal (not private) so the TelemetryManager extension in
+    // Telemetry.swift (uncaught-exception routing) can enqueue.
+    func submit(_ event: CapturedEvent) {
         guard config.backend != .off else { return }
         lock.lock()
         if queue.count >= Self.queueCapacity {
@@ -307,8 +278,8 @@ final class TelemetryManager: @unchecked Sendable {
     private func runProbeLoop() async {
         var firstProbe = true
         while !Task.isCancelled {
-            let hyperdxAlive = await TelemetryProbe.probeHyperDx(config: config)
-            let rustrakAlive = await TelemetryProbe.probeRustrak(config: config)
+            let hyperdxAlive = await hyperdxAliveProbe()
+            let rustrakAlive = await rustrakAliveProbe()
             let next = effective(
                 TelemetrySelector.nextBackend(
                     mode: .auto, current: currentBackend,
