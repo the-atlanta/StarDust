@@ -25,7 +25,10 @@ let package = Package(
         .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.13.3"),
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.39.0"),
         .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "8.0.0"),
-        .package(url: "https://github.com/open-telemetry/opentelemetry-swift.git", from: "2.0.0"),
+        // Api/Sdk come from opentelemetry-swift-core (the 2.x split of
+        // opentelemetry-swift); the OTLP/HTTP JSON exporter is hand-rolled
+        // in-tree (JsonOtlpLogExporter) because the upstream HTTP
+        // exporter only sends protobuf.
         .package(url: "https://github.com/open-telemetry/opentelemetry-swift-core.git", from: "2.1.0"),
     ],
     targets: [
@@ -40,7 +43,11 @@ let package = Package(
             .process("Resources")
         ]),
         .testTarget(name: "StardustClientTests", dependencies: ["StardustClient"]),
-        .testTarget(name: "StardustMacTests", dependencies: ["StardustMac"]),
+        .testTarget(name: "StardustMacTests", dependencies: [
+            "StardustMac",
+            .product(name: "OpenTelemetryApi", package: "opentelemetry-swift-core"),
+            .product(name: "OpenTelemetrySdk", package: "opentelemetry-swift-core"),
+        ]),
         .executableTarget(
             name: "StardustMac",
             dependencies: [
@@ -48,7 +55,6 @@ let package = Package(
                 .product(name: "Sentry", package: "sentry-cocoa"),
                 .product(name: "OpenTelemetryApi", package: "opentelemetry-swift-core"),
                 .product(name: "OpenTelemetrySdk", package: "opentelemetry-swift-core"),
-                .product(name: "OpenTelemetryProtocolExporterHTTP", package: "opentelemetry-swift"),
             ],
             path: "Sources/StardustMac",
             exclude: [

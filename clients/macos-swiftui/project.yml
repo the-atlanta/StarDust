@@ -66,12 +66,13 @@ packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa.git
     from: 8.0.0
+  # Api/Sdk come from opentelemetry-swift-core (the 2.x split of
+  # opentelemetry-swift); the OTLP/HTTP JSON exporter is hand-rolled
+  # in-tree (JsonOtlpLogExporter) because the upstream HTTP exporter
+  # only sends protobuf.
   OpenTelemetryCore:
     url: https://github.com/open-telemetry/opentelemetry-swift-core.git
     from: 2.1.0
-  OpenTelemetryHTTP:
-    url: https://github.com/open-telemetry/opentelemetry-swift.git
-    from: 2.0.0
 
 targets:
   # The backend library: models, gRPC, mock and PCRE2 log search.
@@ -127,9 +128,6 @@ targets:
         embed: true
       - package: OpenTelemetryCore
         product: OpenTelemetrySdk
-        embed: true
-      - package: OpenTelemetryHTTP
-        product: OpenTelemetryProtocolExporterHTTP
         embed: true
     settings:
       base:

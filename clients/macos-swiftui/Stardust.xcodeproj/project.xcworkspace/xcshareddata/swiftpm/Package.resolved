@@ -1,5 +1,5 @@
 {
-  "originHash" : "9afaf1a1d30e374e2a7b5940d1cc3b2b2293103c55b34e9bc2cf060b4ab63c18",
+  "originHash" : "03fe0d7c87e7b56b1c69448edf4c7c67e32b103bbf50e7b2261e4a0cefb9f179",
   "pins" : [
     {
       "identity" : "grpc-swift-2",
@@ -26,6 +26,24 @@
       "state" : {
         "revision" : "83f5cdb2f8b4c7b57ed9419c6f4f6380b683500e",
         "version" : "2.5.0"
+      }
+    },
+    {
+      "identity" : "opentelemetry-swift-core",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/open-telemetry/opentelemetry-swift-core.git",
+      "state" : {
+        "revision" : "c6fcee77cfc21ba400366f12475217c7b6e1d605",
+        "version" : "2.6.0"
+      }
+    },
+    {
+      "identity" : "sentry-cocoa",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/getsentry/sentry-cocoa.git",
+      "state" : {
+        "revision" : "f196cbb98e0388381d57908f2f5a9bdc385cde68",
+        "version" : "8.58.4"
       }
     },
     {

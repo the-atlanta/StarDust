@@ -1,6 +1,13 @@
 import Foundation
 import StardustClient
 
+/// C-function entry point for the chained uncaught-exception handler.
+/// Kept as a free function so it can be installed as an
+/// `NSUncaughtExceptionHandler`; all it does is enqueue.
+private func telemetryUncaughtExceptionHandler(_ exception: NSException) {
+    TelemetryManager.handleUncaughtException(exception)
+}
+
 /// One queued event; the dispatcher sends these to the active reporter.
 private enum CapturedEvent: Sendable {
     case error(CapturedTelemetryError)
@@ -23,7 +30,16 @@ final class TelemetryManager: @unchecked Sendable {
     private static let sharedBox = SharedBox()
     private static let sharedLock = NSLock()
 
+    /// The process-global manager, if started.
+    static var shared: TelemetryManager? {
+        sharedLock.lock()
+        defer { sharedLock.unlock() }
+        return sharedBox.instance
+    }
+
     /// Process-global manager; a second `start` returns the existing one.
+    /// Also installs the uncaught-exception handler (once) routing
+    /// NSExceptions into the manager queue.
     @discardableResult
     static func start(
         config: TelemetryConfig = .fromEnvironment(),
@@ -34,7 +50,62 @@ final class TelemetryManager: @unchecked Sendable {
         if let existing = sharedBox.instance { return existing }
         let instance = TelemetryManager(config: config, component: component)
         sharedBox.instance = instance
+        installUncaughtExceptionHandler()
         return instance
+    }
+
+    // MARK: - Uncaught NSException routing
+
+    private final class ExceptionHandlerBox: @unchecked Sendable {
+        var installed = false
+        var previous: NSUncaughtExceptionHandler?
+    }
+
+    private static let exceptionHandlerBox = ExceptionHandlerBox()
+    private static let exceptionHandlerLock = NSLock()
+
+    /// Install `telemetryUncaughtExceptionHandler` once, chaining any
+    /// previously installed handler. Signal-based crashes (SIGSEGV etc.
+    /// from native code) are deliberately NOT handled here: installing
+    /// sigaction handlers from Swift would need async-signal-safe
+    /// trampolines; that path remains SentryCrash's when Rustrak is
+    /// active and is uncaptured in HyperDX/off modes (documented
+    /// limitation).
+    static func installUncaughtExceptionHandler() {
+        exceptionHandlerLock.lock()
+        guard !exceptionHandlerBox.installed else {
+            exceptionHandlerLock.unlock()
+            return
+        }
+        exceptionHandlerBox.installed = true
+        exceptionHandlerBox.previous = NSGetUncaughtExceptionHandler()
+        exceptionHandlerLock.unlock()
+        NSSetUncaughtExceptionHandler(telemetryUncaughtExceptionHandler)
+    }
+
+    /// Route one uncaught exception into the manager queue (enqueue
+    /// only), then chain the previously installed handler, if any.
+    /// `routingTo` lets tests exercise this path without crashing.
+    static func handleUncaughtException(
+        _ exception: NSException,
+        routingTo manager: TelemetryManager? = nil
+    ) {
+        let target = manager ?? shared
+        target?.submitUncaughtException(exception)
+        exceptionHandlerLock.lock()
+        let previous = exceptionHandlerBox.previous
+        exceptionHandlerLock.unlock()
+        previous?(exception)
+    }
+
+    private func submitUncaughtException(_ exception: NSException) {
+        let captured = CapturedTelemetryError(
+            typeName: Self.errorTypeToken(exception.name.rawValue),
+            message: exception.reason ?? exception.description,
+            stacktrace: Self.truncateLineBoundary(
+                exception.callStackSymbols.joined(separator: "\n"), maxChars: 8192),
+            context: "uncaughtException")
+        submit(.error(captured))
     }
 
     let config: TelemetryConfig
@@ -53,11 +124,18 @@ final class TelemetryManager: @unchecked Sendable {
     private var dispatcherTask: Task<Void, Never>?
     private var probeTask: Task<Void, Never>?
 
-    init(config: TelemetryConfig, component: String = "swiftui") {
+    init(
+        config: TelemetryConfig,
+        component: String = "swiftui",
+        hyperdxReporter: (any TelemetryReporter)? = nil,
+        rustrakReporter: (any TelemetryReporter)? = nil
+    ) {
         self.config = config
         self.component = component
-        hyperdxReporter = Self.buildHyperDxReporter(config: config, component: component)
-        rustrakReporter = Self.buildRustrakReporter(config: config, component: component)
+        self.hyperdxReporter = hyperdxReporter
+            ?? Self.buildHyperDxReporter(config: config, component: component)
+        self.rustrakReporter = rustrakReporter
+            ?? Self.buildRustrakReporter(config: config, component: component)
         switch config.backend {
         case .hyperdx where hyperdxReporter != nil:
             current = .hyperdx
@@ -118,6 +196,18 @@ final class TelemetryManager: @unchecked Sendable {
             let remaining = max(0, deadline.timeIntervalSinceNow)
             reporter.flush(timeout: remaining)
         }
+    }
+
+    /// Synchronous bounded flush for termination paths: runs the async
+    /// flush on a detached task and waits up to `timeout` for it. Used
+    /// by the app's `willTerminate` observer.
+    func flushSync(timeout: TimeInterval = 2) {
+        let semaphore = DispatchSemaphore(value: 0)
+        Task.detached { [self] in
+            await flush(timeout: timeout)
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + timeout)
     }
 
     // MARK: - Queue submission
@@ -233,7 +323,7 @@ final class TelemetryManager: @unchecked Sendable {
                 signalContinuation.yield(())
             }
             firstProbe = false
-            let interval = max(0, config.recheckInterval)
+            let interval = TelemetryConfig.clampedRecheckInterval(config.recheckInterval)
             try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
         }
     }
@@ -256,40 +346,5 @@ final class TelemetryManager: @unchecked Sendable {
         return RustrakReporter(dsn: dsn, component: component, threshold: config.logThreshold)
     }
 
-    // MARK: - Call-site error capture
-
-    static func capturedError(from error: Error, context: String) -> CapturedTelemetryError {
-        let typeName = errorTypeToken(String(describing: type(of: error)))
-        let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
-        let backtrace = truncateLineBoundary(
-            Thread.callStackSymbols.joined(separator: "\n"), maxChars: 8192)
-        return CapturedTelemetryError(
-            typeName: typeName, message: message, stacktrace: backtrace, context: context)
-    }
-
-    /// First token of the Debug/type rendering before space/`(`/`{`,
-    /// truncated to 128 chars; `"Error"` when empty (Rust `error_type_token`).
-    static func errorTypeToken(_ debug: String) -> String {
-        let trimmed = debug.trimmingCharacters(in: .whitespaces)
-        let end = trimmed.firstIndex { $0 == " " || $0 == "(" || $0 == "{" } ?? trimmed.endIndex
-        let token = String(trimmed[..<end]).trimmingCharacters(in: .whitespaces)
-        guard !token.isEmpty else { return "Error" }
-        return truncateChars(token, maxChars: 128)
-    }
-
-    static func truncateChars(_ text: String, maxChars: Int) -> String {
-        guard text.count > maxChars else { return text }
-        return String(text.prefix(maxChars))
-    }
-
-    /// Truncate to at most `maxChars`, cut back to the last newline so a
-    /// backtrace is never split mid-line (Rust `truncate_line_boundary`).
-    static func truncateLineBoundary(_ text: String, maxChars: Int) -> String {
-        guard text.count > maxChars else { return text }
-        let truncated = truncateChars(text, maxChars: maxChars)
-        if let newline = truncated.lastIndex(of: "\n") {
-            return String(truncated[..<newline])
-        }
-        return truncated
-    }
+    // Call-site capture helpers live in Telemetry.swift (extension).
 }

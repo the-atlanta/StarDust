@@ -12,6 +12,30 @@ public final class ClientLogStore: @unchecked Sendable {
     /// The process-wide store used by the app and the gRPC backend.
     public static let shared = ClientLogStore()
 
+    private final class RecordCallbackBox: @unchecked Sendable {
+        var callback: ((LauncherLogEntry) -> Void)?
+    }
+
+    private static let recordCallbackBox = RecordCallbackBox()
+    private static let recordCallbackLock = NSLock()
+
+    /// Optional observer invoked with every appended entry, after the
+    /// entry is stored. The app target sets this at launch (after
+    /// telemetry starts) to forward entries into telemetry; the callback
+    /// must never block or fail the append. `nil` disables forwarding.
+    public static var onRecord: ((LauncherLogEntry) -> Void)? {
+        get {
+            recordCallbackLock.lock()
+            defer { recordCallbackLock.unlock() }
+            return recordCallbackBox.callback
+        }
+        set {
+            recordCallbackLock.lock()
+            recordCallbackBox.callback = newValue
+            recordCallbackLock.unlock()
+        }
+    }
+
     private let lock = NSLock()
     private var ring: [LauncherLogEntry] = []
     private let capacity: Int
@@ -46,6 +70,7 @@ public final class ClientLogStore: @unchecked Sendable {
             ring.removeFirst(ring.count - capacity)
         }
         lock.unlock()
+        Self.onRecord?(entry)
         switch entry.level {
         case .error: logger.error("\(entry.message, privacy: .public)")
         case .warn: logger.warning("\(entry.message, privacy: .public)")

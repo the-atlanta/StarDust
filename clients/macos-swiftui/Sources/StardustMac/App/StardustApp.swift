@@ -1,3 +1,4 @@
+import AppKit
 import StardustClient
 import SwiftUI
 
@@ -20,6 +21,9 @@ struct StardustApp: App {
     @AppStorage("session.signedIn") private var signedIn = false
     /// Whether the demo gate was acknowledged this launch (never persisted).
     @State private var demoGateAcknowledged = false
+    /// Token for the will-terminate observer that flushes telemetry;
+    /// retained for the process lifetime.
+    private static var terminateObserver: NSObjectProtocol?
 
     /// The startup demo gate shows in demo mode (mock backend or a core
     /// reporting demo_mode) until acknowledged for this launch.
@@ -59,7 +63,25 @@ struct StardustApp: App {
         // env config; without endpoint/DSN it is an honest no-op. The
         // manager is process-global and starts its background probe and
         // dispatcher tasks here; init never probes synchronously.
-        TelemetryManager.start()
+        let telemetryManager = TelemetryManager.start()
+        // Forward every ClientLogStore entry into telemetry. The seam is
+        // set AFTER start (manager must exist first) and only enqueues,
+        // so appends never block or fail on telemetry.
+        ClientLogStore.onRecord = { entry in
+            telemetryManager.captureMessage(
+                level: TelemetryManager.telemetryLevel(for: entry.level),
+                target: entry.target,
+                message: entry.message)
+        }
+        // Bounded flush on termination so queued events and in-flight
+        // reporter work are not silently lost at quit.
+        Self.terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            telemetryManager.flushSync(timeout: 2)
+        }
         let environment = AppEnvironment.current
         let preferences = LauncherPreferences()
         _preferences = State(initialValue: preferences)

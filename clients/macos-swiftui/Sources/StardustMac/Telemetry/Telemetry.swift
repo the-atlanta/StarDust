@@ -61,11 +61,29 @@ struct TelemetryConfig: Sendable, Equatable {
         #endif
     }
 
+    /// Bounds for the effective recheck interval: floor 1s (0 would spin
+    /// the probe loop), ceiling 86400s (also keeps the loop's
+    /// nanosecond conversion from trapping on huge values).
+    static let minRecheckInterval: TimeInterval = 1
+    static let maxRecheckInterval: TimeInterval = 86_400
+
+    static func clampedRecheckInterval(_ interval: TimeInterval) -> TimeInterval {
+        min(maxRecheckInterval, max(minRecheckInterval, interval))
+    }
+
     /// Build from environment variables. `STARDUST_SENTRY_DSN` aliases the DSN.
+    ///
+    /// The compiled tier reads the same env-named keys from
+    /// `Bundle.main.infoDictionary`: packaging bakes OBT defaults into
+    /// the app's Info.plist (the Swift analog of Rust's compile-time
+    /// `option_env!` values), so a shipped build carries its telemetry
+    /// configuration even with no process environment set.
     static func fromEnvironment(
         _ environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> TelemetryConfig {
-        fromSources(runtime: { environment[$0] }, compiled: { _ in nil })
+        fromSources(
+            runtime: { environment[$0] },
+            compiled: { Bundle.main.infoDictionary?[$0] as? String })
     }
 
     /// Alias matching the Rust `from_env` name.
@@ -98,10 +116,10 @@ struct TelemetryConfig: Sendable, Equatable {
                 runtime: runtime, compiled: compiled,
                 name: "STARDUST_TELEMETRY_HEALTHCHECK_TIMEOUT_MS",
                 parse: parseDurationMs, default: defaultHealthcheckTimeout),
-            recheckInterval: resolveParsed(
+            recheckInterval: clampedRecheckInterval(resolveParsed(
                 runtime: runtime, compiled: compiled,
                 name: "STARDUST_TELEMETRY_RECHECK_INTERVAL_S",
-                parse: parseDurationS, default: defaultRecheckInterval),
+                parse: parseDurationS, default: defaultRecheckInterval)),
             logThreshold: resolveParsed(
                 runtime: runtime, compiled: compiled,
                 name: "STARDUST_TELEMETRY_LEVEL",
@@ -174,11 +192,64 @@ extension TelemetryConfig: CustomStringConvertible {
     var description: String {
         let presence: (String?) -> String = { $0 == nil ? "<unset>" : "<set>" }
         return "TelemetryConfig(backend: \(backend.asString), "
-            + "hyperdx_endpoint: \(hyperdxEndpoint ?? "<unset>"), "
+            + "hyperdx_endpoint: \(presence(hyperdxEndpoint)), "
             + "hyperdx_api_key: \(presence(hyperdxApiKey)), "
             + "rustrak_dsn: \(presence(rustrakDsn)), "
             + "healthcheck_timeout: \(healthcheckTimeout), "
             + "recheck_interval: \(recheckInterval), "
             + "log_threshold: \(logThreshold.asString))"
+    }
+}
+
+extension TelemetryManager {
+    /// Map a `ClientLogStore` level to a telemetry level. `.unknown`
+    /// (unparseable) maps to `.warn` so such lines are not silently
+    /// dropped below the production warn threshold.
+    static func telemetryLevel(for level: LauncherLogLevel) -> TelemetryLogLevel {
+        switch level {
+        case .error: .error
+        case .warn: .warn
+        case .info: .info
+        case .debug: .debug
+        case .trace: .trace
+        case .unknown: .warn
+        }
+    }
+
+    // MARK: - Call-site error capture
+
+    static func capturedError(from error: Error, context: String) -> CapturedTelemetryError {
+        let typeName = errorTypeToken(String(describing: type(of: error)))
+        let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+        let backtrace = truncateLineBoundary(
+            Thread.callStackSymbols.joined(separator: "\n"), maxChars: 8192)
+        return CapturedTelemetryError(
+            typeName: typeName, message: message, stacktrace: backtrace, context: context)
+    }
+
+    /// First token of the Debug/type rendering before space/`(`/`{`,
+    /// truncated to 128 chars; `"Error"` when empty (Rust `error_type_token`).
+    static func errorTypeToken(_ debug: String) -> String {
+        let trimmed = debug.trimmingCharacters(in: .whitespaces)
+        let end = trimmed.firstIndex { $0 == " " || $0 == "(" || $0 == "{" } ?? trimmed.endIndex
+        let token = String(trimmed[..<end]).trimmingCharacters(in: .whitespaces)
+        guard !token.isEmpty else { return "Error" }
+        return truncateChars(token, maxChars: 128)
+    }
+
+    static func truncateChars(_ text: String, maxChars: Int) -> String {
+        guard text.count > maxChars else { return text }
+        return String(text.prefix(maxChars))
+    }
+
+    /// Truncate to at most `maxChars`, cut back to the last newline so a
+    /// backtrace is never split mid-line (Rust `truncate_line_boundary`).
+    static func truncateLineBoundary(_ text: String, maxChars: Int) -> String {
+        guard text.count > maxChars else { return text }
+        let truncated = truncateChars(text, maxChars: maxChars)
+        if let newline = truncated.lastIndex(of: "\n") {
+            return String(truncated[..<newline])
+        }
+        return truncated
     }
 }

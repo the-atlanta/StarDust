@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		01E743C160F4516FBEE549C0 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CED8E89E61530308216FD50 /* WelcomeView.swift */; };
+		021315FE4BA4DAD659FBB902 /* TelemetryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1950147D665BEBDE6F718C86 /* TelemetryProbe.swift */; };
 		03885C203B9260C3A8824438 /* AchievementsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AA16CA8D54E23A90F935DD /* AchievementsTests.swift */; };
 		0397A2EA5C86ADBCC8EE0214 /* LogsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49E1379BF3009E13BF478FD /* LogsModelTests.swift */; };
 		04DE17D814940078AF5E74FC /* LaunchState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E81FB999992DD92B0EBFB30 /* LaunchState.swift */; };
@@ -23,8 +24,10 @@
 		108C6718CAFE9D8D6A18FC0F /* GRPCNIOTransportHTTP2Posix in Frameworks */ = {isa = PBXBuildFile; productRef = 4D5AE230C7CA6CD63CF544DD /* GRPCNIOTransportHTTP2Posix */; };
 		112F36D6CAE641E08190F286 /* ProgressEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D923D460E33A28151260273 /* ProgressEstimate.swift */; };
 		1138237C7B17CE62E4C4989A /* AppState+Connection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72EECD4E24C705BBA0796BE /* AppState+Connection.swift */; };
+		11BA43DD327F6F6CA851D4C4 /* OpenTelemetrySdk in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 1E39DEBE27A7F46861C6A6DB /* OpenTelemetrySdk */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		14055969C00EDC5EB9664A05 /* SampleData+News.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78CD72A873D4E2B542CBE60E /* SampleData+News.swift */; };
 		14D0143E256A307475FC88E4 /* LauncherPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5251A10AD5788897EF4580D /* LauncherPreferences.swift */; };
+		1516A4ED9314DF164D0564F9 /* JsonOtlpLogExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C5AAACF897E6D281D72655 /* JsonOtlpLogExporter.swift */; };
 		1653F5CE84CFE42E4DF37C88 /* ToastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22AC729BA037F10C8F6D1F43 /* ToastView.swift */; };
 		17171B47630F9D29614583A3 /* AchievementsPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63A67E3BDBEEF4154FEA00D /* AchievementsPresentation.swift */; };
 		184C33AC97374D55AD6C4B7A /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C15AAA33E82C524557F81D /* AccountStore.swift */; };
@@ -76,6 +79,7 @@
 		56DB6A3D8DE94FF035730028 /* GRPCLauncherBackend+Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2620F3084A1115295FDD716C /* GRPCLauncherBackend+Account.swift */; };
 		594A5D09D4A44152D5BE5980 /* HomeLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357FC1DC8CF62A455431D33E /* HomeLists.swift */; };
 		5A0A5A6829FE8F36C692F681 /* ClientLogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE4E2FB85D6FA3DD49066AA4 /* ClientLogStoreTests.swift */; };
+		5A6824773AE298F25ED7A491 /* RustrakReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FAD2E568F4028FFBDB0489D /* RustrakReporter.swift */; };
 		5C0926BFE6AF835D938EBA5E /* MacIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF81B5A0D3025D634CF6AD00 /* MacIntegration.swift */; };
 		5CE5C670D715BD07E02371CF /* AppState+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B3EB284952862F2E8FA2F0 /* AppState+Actions.swift */; };
 		5EE9FB3E486CB50CAD1997AA /* HomeDense.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274A804800EC9245A2EDE026 /* HomeDense.swift */; };
@@ -102,18 +106,22 @@
 		74E8F5274D0253E40826DC08 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87A37FD0F3806BE07021840A /* AppState.swift */; };
 		75B14AAEA544B54CB8E40323 /* ModItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 775DDDA11E46B0AA45317D6E /* ModItem.swift */; };
 		77912E7FC64EEF496FCC4DA1 /* FlowPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F6B5036B1C04C1EF0C20DA2 /* FlowPhase.swift */; };
+		7A4B00F4CE05CE0CF1B85B0C /* TelemetryManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C689B8071B45EF72639E3B3 /* TelemetryManagerTests.swift */; };
 		7AD0B2BE4C36429DF80FB387 /* GRPCLauncherBackend+Assets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463AE81433E10E0767A19DAC /* GRPCLauncherBackend+Assets.swift */; };
 		7CA7DC9AD2E0AE92E8F91875 /* LauncherDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 885D847CDA2D181AB739437F /* LauncherDesign.swift */; };
 		7D74600D976BDFEE7555E4C6 /* ToastMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 462AB1B59CAC83BA5FBA90FC /* ToastMessage.swift */; };
 		7DD60D4640C3868B117EF914 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E85778F5EF50B1AE9CC3B3F /* LoginView.swift */; };
 		7DF73CE67128BEAE2CCF05D0 /* StardustApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA73B60F8CD007B5658B782 /* StardustApp.swift */; };
+		7E2DDEB605B7E0D071BC7826 /* OpenTelemetrySdk in Frameworks */ = {isa = PBXBuildFile; productRef = 1E39DEBE27A7F46861C6A6DB /* OpenTelemetrySdk */; };
 		7E57FB6CF353044DFD23DC48 /* LogQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CEAA4BB9300D67CA69BFC31 /* LogQuery.swift */; };
 		7E5828D1818078E9D9A7567F /* NewsMarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A395FEDF6D19D6378D1175 /* NewsMarkdownTests.swift */; };
 		7EE5808DB7E5FC4A3A4734DB /* Route.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C63B3425C4ACE915551E690 /* Route.swift */; };
 		7F3EC4EBB91998D43BD25F4C /* WardrobeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6050F3C0D9C7EC09E35E59 /* WardrobeSheet.swift */; };
 		81B72872ED412DD2138B4572 /* PlayerSkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A56E301581897F7A361012 /* PlayerSkin.swift */; };
 		862B53CC6DC94CB688C72FE4 /* BuildShadersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C8D7C355BF910413876E3E /* BuildShadersView.swift */; };
+		8D24F9A7F4228FFE040D66D0 /* Telemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5F4186B261EFF3F0DE4D4F /* Telemetry.swift */; };
 		8F0B5D88BB6011C264345994 /* GRPCBuildMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8F759C99AEBE83350B63E0 /* GRPCBuildMappingTests.swift */; };
+		902B32676BBE4F913E53FFED /* TelemetrySelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D37F3808F8AEDDC0B439E47 /* TelemetrySelectorTests.swift */; };
 		906AA42A124A596A4314B593 /* ClientLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D5F0AA039E919AD8135751 /* ClientLogStore.swift */; };
 		92DCECE6FBF5EF76F8256AA8 /* AccountProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 068971E5F061BAB52763758F /* AccountProfile.swift */; };
 		943046B6AF1BC538099F775A /* GRPCLauncherBackend+Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD6DD29F86931150790CA03D /* GRPCLauncherBackend+Status.swift */; };
@@ -126,6 +134,7 @@
 		A1842E48754123A5F59B6B29 /* MockLauncherBackend+Rating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A796045A7A36B334F2CFD46 /* MockLauncherBackend+Rating.swift */; };
 		A1A1660CEF2D4EBF8749AC67 /* LauncherDesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCD8F567603A6E312A554C7 /* LauncherDesignTests.swift */; };
 		A1A8CCA92CAE6C529091E3C5 /* HeadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CE1754E1BE5AE9BBC7758E /* HeadView.swift */; };
+		A27B26181593A97168152D4D /* TelemetrySelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A277B3EB29BF0DE53996EA3 /* TelemetrySelector.swift */; };
 		A290A693AC40E056F40D217D /* GRPCLauncherBackend+Logs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2BB4496045DA2647C590085 /* GRPCLauncherBackend+Logs.swift */; };
 		A35BAA253C1FCFFF842F7089 /* SettingsGamePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FB08B154B8F018B5BBDB7BF /* SettingsGamePane.swift */; };
 		A376F8D5952642356C70B4EB /* MockLauncherBackend+Launcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8748E7DB01DDC36CAE23732 /* MockLauncherBackend+Launcher.swift */; };
@@ -143,13 +152,16 @@
 		B09CFDDCEC67A411D07C80A3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D04F3CF1DE6EBBF9C1DED17 /* Assets.xcassets */; };
 		B106806AD5AD783D9E70A913 /* NotificationsPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A733425EA41A8969B143C6F5 /* NotificationsPanelView.swift */; };
 		B238F2107F2DF7B034F85633 /* LauncherBackendError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F4CFA1EEE90321E18A5859 /* LauncherBackendError.swift */; };
+		B4A5BF5892FF4596B004D8F7 /* OpenTelemetryApi in Frameworks */ = {isa = PBXBuildFile; productRef = 676E889C35284CDB59812BB9 /* OpenTelemetryApi */; };
 		B54ADAA137744D6141AB62CC /* Turntable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1661CFCF0D12DA2590EF6E72 /* Turntable.swift */; };
+		B9FF66F24E9397C6AB0161F6 /* TelemetryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7F7D7A6D8978FF48299F0EB /* TelemetryManager.swift */; };
 		BB00ECE9BD19AFCA61B58234 /* ServerStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6FF0F4486B4C75040868E7 /* ServerStatus.swift */; };
 		BB8DC4C113DD3F87AE0A1B22 /* MinecraftText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8832623CDA92B80B17434023 /* MinecraftText.swift */; };
 		BCEE3BAAFE5058012DDCA144 /* DemoGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17E6C7D92419FD3E09141C4 /* DemoGateView.swift */; };
 		BCFBE339409665C710158EE1 /* NotificationsBell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4D240C656D40F38E44E281 /* NotificationsBell.swift */; };
 		BD289267E40B46A39734737E /* CrashHistorySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CC82F22A247D0BFFBE5022 /* CrashHistorySheet.swift */; };
 		BD90352B188D9A06A5F30B05 /* NavigationLagTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECDED0964F90E3290BCE6BE5 /* NavigationLagTests.swift */; };
+		BDC200A151BC225C71C518EE /* HyperDxReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A947FF94FC38677AB70C849 /* HyperDxReporter.swift */; };
 		BE91D82D2FDDE9A13B2BCD58 /* SheetChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABA21268A0AC2AE06ACC2539 /* SheetChrome.swift */; };
 		C16042C521849020886611DC /* CommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DD49F7F2988BF4981F1535 /* CommandPalette.swift */; };
 		C48602126D918EFCCCD6C363 /* LoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B1D26EB57CAE72AE9FE7339 /* LoadingView.swift */; };
@@ -162,6 +174,7 @@
 		C887DCC9047E0E3FE7116D89 /* LiveModRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661AE7B11CAE87FBF96B862E /* LiveModRow.swift */; };
 		C8B3A06FDF3B3A43DC85F089 /* GRPCLauncherBackend+Rating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D5389D0842755F54C2F7477 /* GRPCLauncherBackend+Rating.swift */; };
 		C9800FF14FA055FEC385540A /* RatingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CCE087952103BB515B27C04 /* RatingTests.swift */; };
+		CBD1739545144CA606E7D02C /* OpenTelemetryApi in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 676E889C35284CDB59812BB9 /* OpenTelemetryApi */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CE9798869AB465BC05432DBB /* LauncherBackend+Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = 423A34218E45FE15546D378F /* LauncherBackend+Account.swift */; };
 		CF16568A1F174E8CB00947AE /* NewsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A584D5F08A050E65C0846E78 /* NewsDetailView.swift */; };
 		CFFDD72F1D2D519CB9A8C57F /* HomeVariantsEarly.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8150474E5069E80E171C4039 /* HomeVariantsEarly.swift */; };
@@ -179,8 +192,10 @@
 		DE850136AD964403997FA4F8 /* AppState+Auth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37CDF83EF36226D3CEF643B1 /* AppState+Auth.swift */; };
 		DEE48BA81D64BB30876EBC85 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 17D67DF1853655884E39FA28 /* SwiftProtobuf */; };
 		DF65975E40D224B56988A3C7 /* SidebarAccountRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E9D35CE7943C082AD2EFF2 /* SidebarAccountRow.swift */; };
+		E1F29E841F06A9E09475FC5D /* Sentry in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 17776B9E3340A6A7E631829B /* Sentry */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E4B68973990C103767D978E7 /* AppState+Supervisor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06E160856DBDDDB75BCC4942 /* AppState+Supervisor.swift */; };
 		E54B7486C927DFC1F027DA3E /* BackendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72CAC0C4339BC3DA18DED407 /* BackendTests.swift */; };
+		E7C355F0BE62179F0D393E23 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 17776B9E3340A6A7E631829B /* Sentry */; };
 		E847B018C821BA1BD73D9293 /* NewsItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B29647ECA11B23CA6621315 /* NewsItem.swift */; };
 		E96E31E2C55C62043EDE38AB /* TurntableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B67D2D50BED3676D80159FFE /* TurntableTests.swift */; };
 		E9A469F44479066533042F58 /* LauncherPreferencesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879D087001BAA55E7DECAB81 /* LauncherPreferencesTests.swift */; };
@@ -242,6 +257,9 @@
 			dstSubfolderSpec = 10;
 			files = (
 				D097A1B3E7E5AA6A172FA366 /* StardustClient.framework in Embed Frameworks */,
+				E1F29E841F06A9E09475FC5D /* Sentry in Embed Frameworks */,
+				CBD1739545144CA606E7D02C /* OpenTelemetryApi in Embed Frameworks */,
+				11BA43DD327F6F6CA851D4C4 /* OpenTelemetrySdk in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -279,8 +297,12 @@
 		14FA14E81E2A908E607D6B7C /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
 		1661CFCF0D12DA2590EF6E72 /* Turntable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Turntable.swift; sourceTree = "<group>"; };
 		183923F3DAD93B7F4C031AAB /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		1950147D665BEBDE6F718C86 /* TelemetryProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryProbe.swift; sourceTree = "<group>"; };
+		1A277B3EB29BF0DE53996EA3 /* TelemetrySelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySelector.swift; sourceTree = "<group>"; };
 		1B1DE0D7EC33E774243F7E51 /* GRPCLauncherBackend+News.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GRPCLauncherBackend+News.swift"; sourceTree = "<group>"; };
 		1B28834F29037F2B268E6FCA /* BuildModsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildModsView.swift; sourceTree = "<group>"; };
+		1C689B8071B45EF72639E3B3 /* TelemetryManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryManagerTests.swift; sourceTree = "<group>"; };
+		1D37F3808F8AEDDC0B439E47 /* TelemetrySelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySelectorTests.swift; sourceTree = "<group>"; };
 		1DBC9F9FEE3BA15A7112E9D2 /* SkinBodyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkinBodyTests.swift; sourceTree = "<group>"; };
 		1E85778F5EF50B1AE9CC3B3F /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		1F4AF14793E59C45B38A419A /* SettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPane.swift; sourceTree = "<group>"; };
@@ -310,12 +332,14 @@
 		39029A1974FF1504979BF398 /* GRPCLauncherBackend+Telegram.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GRPCLauncherBackend+Telegram.swift"; sourceTree = "<group>"; };
 		3A3424A0DFA1CCE4CC6FCFEF /* core.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = core.pb.swift; sourceTree = "<group>"; };
 		3A796045A7A36B334F2CFD46 /* MockLauncherBackend+Rating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MockLauncherBackend+Rating.swift"; sourceTree = "<group>"; };
+		3A947FF94FC38677AB70C849 /* HyperDxReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HyperDxReporter.swift; sourceTree = "<group>"; };
 		3AF22CBC599C76A6A3C562AC /* SupervisorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupervisorPolicyTests.swift; sourceTree = "<group>"; };
 		3C6A37C4A64AA450407E2189 /* SettingsAboutPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAboutPane.swift; sourceTree = "<group>"; };
 		3D78B412801328AA4D09516C /* BuildView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildView.swift; sourceTree = "<group>"; };
 		3E70CEF1913F02A4BA5342B4 /* LiveBuildView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveBuildView.swift; sourceTree = "<group>"; };
 		3E81FB999992DD92B0EBFB30 /* LaunchState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchState.swift; sourceTree = "<group>"; };
 		3F7BC31B717B0E7F01F7CDCC /* MockLauncherBackend+Auth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MockLauncherBackend+Auth.swift"; sourceTree = "<group>"; };
+		3FAD2E568F4028FFBDB0489D /* RustrakReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RustrakReporter.swift; sourceTree = "<group>"; };
 		41E5177A6D10775EACAA1729 /* MockLauncherBackend+Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MockLauncherBackend+Account.swift"; sourceTree = "<group>"; };
 		423A34218E45FE15546D378F /* LauncherBackend+Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LauncherBackend+Account.swift"; sourceTree = "<group>"; };
 		462AB1B59CAC83BA5FBA90FC /* ToastMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastMessage.swift; sourceTree = "<group>"; };
@@ -392,6 +416,7 @@
 		ABA21268A0AC2AE06ACC2539 /* SheetChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetChrome.swift; sourceTree = "<group>"; };
 		AC05E7055D4A011452B6DAF8 /* LogsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsModel.swift; sourceTree = "<group>"; };
 		AD4EFE5DE47D114E8113F433 /* AppState+DesignSwitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+DesignSwitch.swift"; sourceTree = "<group>"; };
+		AE5F4186B261EFF3F0DE4D4F /* Telemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Telemetry.swift; sourceTree = "<group>"; };
 		AF10D639ED8E095ACDE284A6 /* AchievementsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AchievementsDetailView.swift; sourceTree = "<group>"; };
 		AFD02FC7DFF6D82C58CD31D8 /* CrashEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashEntry.swift; sourceTree = "<group>"; };
 		B4149B0DA15D9F45744CEDE8 /* ShaderPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderPack.swift; sourceTree = "<group>"; };
@@ -431,9 +456,11 @@
 		DFD051F6D51CF0C51982ED5B /* TipCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipCardView.swift; sourceTree = "<group>"; };
 		E15BB4E81CEF9E0A71DFE3C4 /* LogSearchError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogSearchError.swift; sourceTree = "<group>"; };
 		E1A395FEDF6D19D6378D1175 /* NewsMarkdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewsMarkdownTests.swift; sourceTree = "<group>"; };
+		E1C5AAACF897E6D281D72655 /* JsonOtlpLogExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JsonOtlpLogExporter.swift; sourceTree = "<group>"; };
 		E43F51EA2A4885F6BA137503 /* ResourcePack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourcePack.swift; sourceTree = "<group>"; };
 		E5251A10AD5788897EF4580D /* LauncherPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherPreferences.swift; sourceTree = "<group>"; };
 		E63A67E3BDBEEF4154FEA00D /* AchievementsPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AchievementsPresentation.swift; sourceTree = "<group>"; };
+		E7F7D7A6D8978FF48299F0EB /* TelemetryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryManager.swift; sourceTree = "<group>"; };
 		E8858B37ACECAC2CB581524C /* Stardust.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stardust.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E8D7F290037C930B0A496415 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleData.swift; sourceTree = "<group>"; };
 		EA8003CD0000043664C5C5F9 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -470,6 +497,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				6A3AEF3BC1C760AB35E3C142 /* StardustClient.framework in Frameworks */,
+				E7C355F0BE62179F0D393E23 /* Sentry in Frameworks */,
+				B4A5BF5892FF4596B004D8F7 /* OpenTelemetryApi in Frameworks */,
+				7E2DDEB605B7E0D071BC7826 /* OpenTelemetrySdk in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -813,6 +843,7 @@
 				3013E3A778015559D92F3429 /* Navigation */,
 				C556B89B5AEA14A812818D23 /* Resources */,
 				D492D39FBD8ABE64092A8FD1 /* Sheets */,
+				C5CD5DED821B6DE02EB23C0F /* Telemetry */,
 			);
 			path = StardustMac;
 			sourceTree = "<group>";
@@ -860,6 +891,20 @@
 				183923F3DAD93B7F4C031AAB /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		C5CD5DED821B6DE02EB23C0F /* Telemetry */ = {
+			isa = PBXGroup;
+			children = (
+				3A947FF94FC38677AB70C849 /* HyperDxReporter.swift */,
+				E1C5AAACF897E6D281D72655 /* JsonOtlpLogExporter.swift */,
+				3FAD2E568F4028FFBDB0489D /* RustrakReporter.swift */,
+				AE5F4186B261EFF3F0DE4D4F /* Telemetry.swift */,
+				E7F7D7A6D8978FF48299F0EB /* TelemetryManager.swift */,
+				1950147D665BEBDE6F718C86 /* TelemetryProbe.swift */,
+				1A277B3EB29BF0DE53996EA3 /* TelemetrySelector.swift */,
+			);
+			path = Telemetry;
 			sourceTree = "<group>";
 		};
 		CE3BA4EABD5C7EF32F9B5517 /* Models */ = {
@@ -989,6 +1034,8 @@
 				373229EBD370936323A1736B /* ProgressEstimateTests.swift */,
 				1DBC9F9FEE3BA15A7112E9D2 /* SkinBodyTests.swift */,
 				3AF22CBC599C76A6A3C562AC /* SupervisorPolicyTests.swift */,
+				1C689B8071B45EF72639E3B3 /* TelemetryManagerTests.swift */,
+				1D37F3808F8AEDDC0B439E47 /* TelemetrySelectorTests.swift */,
 				B67D2D50BED3676D80159FFE /* TurntableTests.swift */,
 				1018D23904D28AC5F14960A3 /* V2DesignTests.swift */,
 				DEA90AE13855E657D9D82BE8 /* WindowFitTests.swift */,
@@ -1088,6 +1135,9 @@
 			);
 			name = Stardust;
 			packageProductDependencies = (
+				17776B9E3340A6A7E631829B /* Sentry */,
+				676E889C35284CDB59812BB9 /* OpenTelemetryApi */,
+				1E39DEBE27A7F46861C6A6DB /* OpenTelemetrySdk */,
 			);
 			productName = Stardust;
 			productReference = E8858B37ACECAC2CB581524C /* Stardust.app */;
@@ -1182,6 +1232,8 @@
 				7FB31E71C2ACDF8E7CBA122E /* XCRemoteSwiftPackageReference "grpc-swift-2" */,
 				E7F74D86BEE5C49527849FDF /* XCRemoteSwiftPackageReference "grpc-swift-nio-transport" */,
 				DDD573485BE3CEABA370C97B /* XCRemoteSwiftPackageReference "grpc-swift-protobuf" */,
+				68232F7295494BDB21A790E4 /* XCRemoteSwiftPackageReference "opentelemetry-swift-core" */,
+				B17DAEB78EAA2535AC7C791B /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
 				179FF1CA926FA2A41227315D /* XCRemoteSwiftPackageReference "swift-protobuf" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -1240,6 +1292,8 @@
 				A387A7FF31C89EC398CB9664 /* ProgressEstimateTests.swift in Sources */,
 				6ACB142EA3BCB084A65CFFDD /* SkinBodyTests.swift in Sources */,
 				0CE6C5708BE2BF557E763AE4 /* SupervisorPolicyTests.swift in Sources */,
+				7A4B00F4CE05CE0CF1B85B0C /* TelemetryManagerTests.swift in Sources */,
+				902B32676BBE4F913E53FFED /* TelemetrySelectorTests.swift in Sources */,
 				E96E31E2C55C62043EDE38AB /* TurntableTests.swift in Sources */,
 				3F18373AB642AF68FCA33D14 /* V2DesignTests.swift in Sources */,
 				063D91A83A6CDA16FA3E6A3D /* WindowFitTests.swift in Sources */,
@@ -1357,6 +1411,8 @@
 				CFFDD72F1D2D519CB9A8C57F /* HomeVariantsEarly.swift in Sources */,
 				9D15D71632A722C70D0791DC /* HomeVariantsMid.swift in Sources */,
 				5550E53C16AD23AF141827D4 /* HomeView.swift in Sources */,
+				BDC200A151BC225C71C518EE /* HyperDxReporter.swift in Sources */,
+				1516A4ED9314DF164D0564F9 /* JsonOtlpLogExporter.swift in Sources */,
 				62F67EDF8A579FADE4351540 /* LatestNewsRow.swift in Sources */,
 				04DE17D814940078AF5E74FC /* LaunchState.swift in Sources */,
 				14D0143E256A307475FC88E4 /* LauncherPreferences.swift in Sources */,
@@ -1391,6 +1447,7 @@
 				9C9ACFD92C98FE3C2EC283BB /* ResourcePack.swift in Sources */,
 				97C7AEA4186C4A3629E526FC /* RootView.swift in Sources */,
 				7EE5808DB7E5FC4A3A4734DB /* Route.swift in Sources */,
+				5A6824773AE298F25ED7A491 /* RustrakReporter.swift in Sources */,
 				14055969C00EDC5EB9664A05 /* SampleData+News.swift in Sources */,
 				EB9788F7367C81798CE3CE36 /* SampleData.swift in Sources */,
 				BB00ECE9BD19AFCA61B58234 /* ServerStatus.swift in Sources */,
@@ -1412,6 +1469,10 @@
 				6FA51F950D9D06526FF53E53 /* StardustCommands.swift in Sources */,
 				333F1E0ED2030F16BCBFFF0D /* TelegramCodeField.swift in Sources */,
 				37041CDE59D7C02F3191CFAB /* TelegramLinkSection.swift in Sources */,
+				8D24F9A7F4228FFE040D66D0 /* Telemetry.swift in Sources */,
+				B9FF66F24E9397C6AB0161F6 /* TelemetryManager.swift in Sources */,
+				021315FE4BA4DAD659FBB902 /* TelemetryProbe.swift in Sources */,
+				A27B26181593A97168152D4D /* TelemetrySelector.swift in Sources */,
 				635401DF880D139E9EAC3447 /* TipCardView.swift in Sources */,
 				98CB64A8AD9D71526B861C7A /* TipCollectionSheet.swift in Sources */,
 				7D74600D976BDFEE7555E4C6 /* ToastMessage.swift in Sources */,
@@ -1747,12 +1808,28 @@
 				minimumVersion = 1.39.0;
 			};
 		};
+		68232F7295494BDB21A790E4 /* XCRemoteSwiftPackageReference "opentelemetry-swift-core" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/open-telemetry/opentelemetry-swift-core.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.1.0;
+			};
+		};
 		7FB31E71C2ACDF8E7CBA122E /* XCRemoteSwiftPackageReference "grpc-swift-2" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/grpc/grpc-swift-2.git";
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 2.4.4;
+			};
+		};
+		B17DAEB78EAA2535AC7C791B /* XCRemoteSwiftPackageReference "sentry-cocoa" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/getsentry/sentry-cocoa.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 8.0.0;
 			};
 		};
 		DDD573485BE3CEABA370C97B /* XCRemoteSwiftPackageReference "grpc-swift-protobuf" */ = {
@@ -1774,10 +1851,20 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		17776B9E3340A6A7E631829B /* Sentry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B17DAEB78EAA2535AC7C791B /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
+			productName = Sentry;
+		};
 		17D67DF1853655884E39FA28 /* SwiftProtobuf */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 179FF1CA926FA2A41227315D /* XCRemoteSwiftPackageReference "swift-protobuf" */;
 			productName = SwiftProtobuf;
+		};
+		1E39DEBE27A7F46861C6A6DB /* OpenTelemetrySdk */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 68232F7295494BDB21A790E4 /* XCRemoteSwiftPackageReference "opentelemetry-swift-core" */;
+			productName = OpenTelemetrySdk;
 		};
 		4A3E29F3E072B2C11515DA49 /* GRPCCore */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1788,6 +1875,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E7F74D86BEE5C49527849FDF /* XCRemoteSwiftPackageReference "grpc-swift-nio-transport" */;
 			productName = GRPCNIOTransportHTTP2Posix;
+		};
+		676E889C35284CDB59812BB9 /* OpenTelemetryApi */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 68232F7295494BDB21A790E4 /* XCRemoteSwiftPackageReference "opentelemetry-swift-core" */;
+			productName = OpenTelemetryApi;
 		};
 		A231DBD26EABB93D8C8181FE /* GRPCProtobuf */ = {
 			isa = XCSwiftPackageProductDependency;

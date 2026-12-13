@@ -1,13 +1,18 @@
 import Foundation
 import OpenTelemetryApi
-import OpenTelemetryProtocolExporterCommon
-import OpenTelemetryProtocolExporterHttp
 import OpenTelemetrySdk
 
-/// Reporter posting OTLP/HTTP log records to HyperDX: OpenTelemetry
-/// logs SDK `LoggerProviderSdk` with a simple processor over
-/// `OtlpHttpLogExporter`. Mirror of Rust `hyperdx.rs` (endpoint
+/// Reporter posting OTLP/HTTP JSON log records to HyperDX: OpenTelemetry
+/// logs SDK `LoggerProviderSdk` with a simple processor over the custom
+/// `JsonOtlpLogExporter`. Mirror of Rust `hyperdx.rs` (endpoint
 /// normalization and `authorization` header semantics).
+///
+/// Processor choice: the stock simple processor exports synchronously on
+/// emit. That is safe here because the manager's dispatcher is the only
+/// caller (single background thread), so a slow endpoint stalls only
+/// telemetry dispatch, never app threads — same trade-off as the Rust
+/// simple processor. A batch processor would add a flusher thread and
+/// shutdown/flush complexity for no benefit at this event rate.
 final class HyperDxReporter: TelemetryReporter, @unchecked Sendable {
     /// Default per-request timeout for the OTLP exporter (Rust `DEFAULT_TIMEOUT`).
     static let defaultTimeout: TimeInterval = 5
@@ -21,20 +26,7 @@ final class HyperDxReporter: TelemetryReporter, @unchecked Sendable {
         guard let url = URL(string: Self.normalizeEndpoint(endpoint)) else {
             return nil
         }
-        // `envVarHeaders: nil` makes the config headers authoritative, so
-        // the API key is sent verbatim as `authorization` regardless of
-        // any OTEL_EXPORTER_OTLP_HEADERS in the environment. Note: the
-        // SDK's HTTP exporter serializes protobuf on the wire even with
-        // `exportAsJson: true` (verified in opentelemetry-swift 2.x
-        // sources); HyperDX accepts OTLP/HTTP protobuf.
-        let exporter = OtlpHttpLogExporter(
-            endpoint: url,
-            config: OtlpConfiguration(
-                timeout: timeout,
-                compression: .none,
-                headers: [("authorization", apiKey)],
-                exportAsJson: true),
-            envVarHeaders: nil)
+        let exporter = JsonOtlpLogExporter(endpoint: url, apiKey: apiKey, timeout: timeout)
         let processor = SimpleLogRecordProcessor(logRecordExporter: exporter)
         self.processor = processor
         provider = LoggerProviderSdk(
