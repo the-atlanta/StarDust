@@ -125,10 +125,25 @@ final class TelemetryManagerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(reporter.flushCount, 1)
     }
 
-    // MARK: - flushSync from the main thread (finding 3)
+    // MARK: - flushSync from the main thread (finding 3, round 3)
 
-    func testFlushSyncFromMainThreadPumpsMainQueue() {
-        let reporter = MainQueueFlushReporter()
+    func testFlushSyncFromMainThreadExecutesPendingRustrakCaptures() {
+        let hub = FakeSentryHub()
+        let flushCounter = FlushCounter()
+        let reporter = RustrakReporter(
+            dsn: "http://publickey@127.0.0.1:9000/1",
+            component: "test",
+            threshold: .trace,
+            starter: {
+                hub.noteStarterCall()
+                DispatchQueue.main.async { hub.installHub() }
+            },
+            captureAction: { _, _ in hub.capture() },
+            flushAction: { _ in flushCounter.increment() },
+            workQueue: .main,
+            state: RustrakReporter.StartState())
+        XCTAssertNotNil(reporter)
+        guard let reporter else { return }
         let manager = TelemetryManager(
             config: TelemetryConfig(
                 backend: .rustrak,
@@ -137,15 +152,19 @@ final class TelemetryManagerTests: XCTestCase {
             component: "test",
             hyperdxReporter: nil,
             rustrakReporter: reporter)
-        manager.captureMessage(level: .error, target: "t", message: "main-flush-probe")
-        XCTAssertTrue(waitUntil { reporter.messageCount == 1 })
-        // Runs on the main thread (XCTest default). The fake reporter's
-        // flush can only complete after a main-queue block executes, so
-        // flushSync must pump the runloop instead of blocking it. The
-        // assertion right after the call (no grace poll) proves the
-        // block ran before flushSync returned.
-        manager.flushSync(timeout: 5)
-        XCTAssertTrue(reporter.didFlushOnMain)
+        // Runs on the main thread (XCTest default). Captures submitted
+        // before termination sit behind the async main-queue start;
+        // after flushSync returns EVERY submitted capture must have
+        // executed — asserted immediately, no grace poll.
+        let total = 5
+        for index in 0..<total {
+            manager.captureMessage(level: .error, target: "t", message: "tail-\(index)")
+        }
+        manager.flushSync(timeout: 10)
+        XCTAssertEqual(hub.capturedCount, total)
+        XCTAssertEqual(hub.droppedCount, 0)
+        XCTAssertEqual(hub.starterCalls, 1)
+        XCTAssertGreaterThanOrEqual(flushCounter.count, 1)
     }
 
     // MARK: - Explicit-mode selection with nil injections (regression)
@@ -275,43 +294,4 @@ final class ProbeGate: @unchecked Sendable {
 
     func hyperdxAlive() -> Bool { hyperdx }
     func rustrakAlive() -> Bool { rustrak }
-}
-
-/// Reporter whose flush only completes after a main-queue block runs —
-/// models Rustrak captures pending on the main queue at termination.
-final class MainQueueFlushReporter: TelemetryReporter, @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    private var flushedOnMain = false
-
-    var messageCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return count
-    }
-
-    var didFlushOnMain: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return flushedOnMain
-    }
-
-    func captureError(_ error: CapturedTelemetryError) {}
-
-    func captureMessage(level: TelemetryLogLevel, target: String, message: String) {
-        lock.lock()
-        count += 1
-        lock.unlock()
-    }
-
-    func flush(timeout: TimeInterval) {
-        let semaphore = DispatchSemaphore(value: 0)
-        DispatchQueue.main.async { [self] in
-            lock.lock()
-            flushedOnMain = true
-            lock.unlock()
-            semaphore.signal()
-        }
-        _ = semaphore.wait(timeout: .now() + timeout)
-    }
 }

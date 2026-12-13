@@ -9,14 +9,23 @@ import StardustClient
 /// `rustrak.rs`, adapted to sentry-cocoa's global-start model.
 ///
 /// Start/capture ordering: `SentrySDK.start` installs its hub
-/// asynchronously on the main queue (verified in sentry-cocoa sources),
-/// so a capture issued immediately after start can be silently dropped
-/// by a hub whose client is still nil. To make loss impossible, the
-/// start block and every capture action are dispatched onto the same
-/// serial work queue (main queue in production) in call order, and a
-/// capture action only runs once `SentrySDK.isEnabled` reports the hub
-/// installed — otherwise it re-queues itself behind the hub-install
-/// block. The started flag is recorded only after the starter returns.
+/// asynchronously on the main queue and returns immediately (verified
+/// in vendored sentry-cocoa sources, `SentrySDKInternal`), so a capture
+/// issued in that window hits a hub whose client is nil and is silently
+/// dropped. Closing the race structurally:
+/// - the starter is dispatched onto the work queue (main in production),
+///   followed by a completion-probe block on the same queue — FIFO
+///   order guarantees the probe runs only after the SDK's own
+///   hub-install block, which the starter enqueues behind itself;
+/// - every capture first waits (bounded) for that completion —
+///   polling off the work queue, pumping the runloop on it — and only
+///   then executes synchronously on the caller thread via the global
+///   hub (verified thread-safe in vendored sources: hub access is
+///   synchronized, each capture copies the scope, and the client
+///   enqueues envelopes asynchronously);
+/// - no capture is ever merely enqueued on the main queue, so once a
+///   termination flush has waited for start completion, every prior
+///   capture has really executed before `SentrySDK.flush` runs.
 final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
     /// Process-wide start state (injectable for tests).
     final class StartState: @unchecked Sendable {
@@ -28,7 +37,7 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
 
         private let lock = NSLock()
         private var requested: (dsn: String, thresholdRaw: UInt)?
-        private var completedFlag = false
+        private var finishedFlag = false
 
         func claim(dsn: String, thresholdRaw: UInt) -> Claim {
             lock.lock()
@@ -43,20 +52,28 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
             return .conflict
         }
 
-        func markCompleted() {
+        func markFinished() {
             lock.lock()
-            completedFlag = true
+            finishedFlag = true
             lock.unlock()
+        }
+
+        var isFinished: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return finishedFlag
         }
     }
 
     private static let sharedState = StartState()
+    private static let workQueueKey = DispatchSpecificKey<Void>()
+    /// Bounded wait for hub installation before a capture executes.
+    static let captureStartTimeout: TimeInterval = 5
 
     private let dsn: String
     private let component: String
     private let threshold: SentryLevel
     private let starter: () -> Void
-    private let enabledCheck: () -> Bool
     private let captureAction: (Event, @escaping (Scope) -> Void) -> Void
     private let flushAction: (TimeInterval) -> Void
     private let workQueue: DispatchQueue
@@ -64,18 +81,18 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
 
     private let lock = NSLock()
     private var warnedAboutMismatch = false
+    private var warnedAboutDrop = false
 
     /// Build a reporter bound to `dsn`; `nil` when the DSN is malformed
     /// (Rust rejects unparseable DSNs the same way). The seams
-    /// (`starter`, `enabledCheck`, `captureAction`, `flushAction`,
-    /// `workQueue`, `state`) exist for tests; production defaults use
-    /// the real Sentry SDK on the main queue.
+    /// (`starter`, `captureAction`, `flushAction`, `workQueue`, `state`)
+    /// exist for tests; production defaults use the real Sentry SDK on
+    /// the main queue.
     init?(
         dsn: String,
         component: String,
         threshold: TelemetryLogLevel,
         starter: (() -> Void)? = nil,
-        enabledCheck: (() -> Bool)? = nil,
         captureAction: ((Event, @escaping (Scope) -> Void) -> Void)? = nil,
         flushAction: ((TimeInterval) -> Void)? = nil,
         workQueue: DispatchQueue = .main,
@@ -86,7 +103,6 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
         self.component = component
         let sentryThreshold = Self.sentryLevel(threshold)
         self.threshold = sentryThreshold
-        self.enabledCheck = enabledCheck ?? { SentrySDK.isEnabled }
         self.captureAction = captureAction ?? { event, block in
             SentrySDK.capture(event: event, block: block)
         }
@@ -94,6 +110,7 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
             SentrySDK.flush(timeout: timeout)
         }
         self.workQueue = workQueue
+        workQueue.setSpecific(key: Self.workQueueKey, value: ())
         self.state = state
         if let starter {
             self.starter = starter
@@ -130,7 +147,7 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
         let event = Event(level: .error)
         event.exceptions = [exception]
         let component = self.component
-        scheduleCapture(event: event) { scope in
+        executeCapture(event: event) { scope in
             scope.setTag(value: error.context, key: "context")
             scope.setTag(value: component, key: "component")
             scope.setLevel(.error)
@@ -142,7 +159,7 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
         let event = Event(level: sentryLevel)
         event.message = SentryMessage(formatted: message)
         let component = self.component
-        scheduleCapture(event: event) { scope in
+        executeCapture(event: event) { scope in
             scope.setTag(value: target, key: "target")
             scope.setTag(value: component, key: "component")
             scope.setLevel(sentryLevel)
@@ -150,12 +167,17 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
     }
 
     func flush(timeout: TimeInterval) {
-        ensureStartScheduled()
         let deadline = Date().addingTimeInterval(timeout)
-        while !enabledCheck() && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
+        // Barrier: wait until the hub install chain has fully run
+        // (pumping the runloop when called on the work queue itself),
+        // then barrier-sync any remaining work-queue blocks before
+        // flushing the SDK. Captures execute synchronously on their
+        // caller threads after that wait, so none can still be pending
+        // in this reporter's own queue once start has finished.
+        guard ensureStarted(timeout: timeout) else { return }
+        if DispatchQueue.getSpecific(key: Self.workQueueKey) == nil {
+            workQueue.sync {}
         }
-        guard enabledCheck() else { return }
         flushAction(max(0, deadline.timeIntervalSinceNow))
     }
 
@@ -223,38 +245,65 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
         return frame
     }
 
-    // MARK: - Ordered start + capture dispatch
+    // MARK: - Start gate: hub installed before any capture executes
 
-    private func scheduleCapture(event: Event, block: @escaping (Scope) -> Void) {
-        ensureStartScheduled()
-        let captureAction = self.captureAction
-        dispatchWhenEnabled(attemptsLeft: 500) {
-            captureAction(event, block)
+    private func executeCapture(event: Event, block: @escaping (Scope) -> Void) {
+        guard ensureStarted(timeout: Self.captureStartTimeout) else {
+            warnDroppedCaptureOnce()
+            return
         }
+        captureAction(event, block)
     }
 
-    private func dispatchWhenEnabled(attemptsLeft: Int, _ action: @escaping () -> Void) {
-        workQueue.async { [weak self] in
-            guard let self else { return }
-            if self.enabledCheck() {
-                action()
-            } else if attemptsLeft <= 0 {
-                // Never execute the capture against a hub that is not
-                // installed: drop it and say so once.
-                self.warnDroppedCaptureOnce()
+    /// Claim the one-time start (or reuse the winner's), then wait —
+    /// bounded — until the starter + hub-install + probe chain has
+    /// fully run on the work queue.
+    private func ensureStarted(timeout: TimeInterval) -> Bool {
+        switch state.claim(dsn: dsn, thresholdRaw: threshold.rawValue) {
+        case .claimed:
+            let starter = self.starter
+            let state = self.state
+            let workQueue = self.workQueue
+            workQueue.async {
+                starter()
+                // Probe block: enqueued after the starter returns, so
+                // FIFO order places it behind the hub-install block the
+                // starter itself dispatched onto this queue.
+                workQueue.async { state.markFinished() }
+            }
+        case .alreadyMine:
+            break
+        case .conflict:
+            warnAboutMismatchOnce()
+        }
+        return waitForStartFinished(timeout: timeout)
+    }
+
+    private func waitForStartFinished(timeout: TimeInterval) -> Bool {
+        if state.isFinished { return true }
+        let deadline = Date().addingTimeInterval(timeout)
+        let onWorkQueue = DispatchQueue.getSpecific(key: Self.workQueueKey) != nil
+        while Date() < deadline {
+            if state.isFinished { return true }
+            if onWorkQueue {
+                // Blocking the work queue would starve the very blocks
+                // we are waiting for; pump the runloop instead so the
+                // main queue drains (nested) in small increments.
+                _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
             } else {
-                self.dispatchWhenEnabled(attemptsLeft: attemptsLeft - 1, action)
+                Thread.sleep(forTimeInterval: 0.002)
             }
         }
+        return state.isFinished
     }
 
     private func warnDroppedCaptureOnce() {
         lock.lock()
-        if warnedAboutMismatch {
+        if warnedAboutDrop {
             lock.unlock()
             return
         }
-        warnedAboutMismatch = true
+        warnedAboutDrop = true
         lock.unlock()
         ClientLogStore.shared.append(
             source: .launcher,
@@ -263,27 +312,11 @@ final class RustrakReporter: TelemetryReporter, @unchecked Sendable {
             message: "telemetry: rustrak capture dropped; SDK start did not complete")
     }
 
-    private func ensureStartScheduled() {
-        switch state.claim(dsn: dsn, thresholdRaw: threshold.rawValue) {
-        case .claimed:
-            let starter = self.starter
-            let state = self.state
-            workQueue.async {
-                starter()
-                state.markCompleted()
-            }
-        case .alreadyMine:
-            break
-        case .conflict:
-            warnAboutMismatchOnce()
-        }
-    }
-
     /// A second reporter with a different DSN/threshold must not
     /// silently misroute: the first start wins (SentrySDK.start is
     /// process-global; restarting would replace the hub under in-flight
     /// events), and this reporter logs a warning saying so. Its captures
-    /// still dispatch — to the first configuration.
+    /// still execute — against the first configuration.
     private func warnAboutMismatchOnce() {
         lock.lock()
         if warnedAboutMismatch {

@@ -87,7 +87,6 @@ final class TelemetryReporterTests: XCTestCase {
                 // Simulate SentrySDK.start installing its hub asynchronously.
                 queue.async { hub.installHub() }
             },
-            enabledCheck: { hub.isEnabled },
             captureAction: { _, _ in hub.capture() },
             flushAction: { _ in },
             workQueue: queue,
@@ -99,9 +98,10 @@ final class TelemetryReporterTests: XCTestCase {
         DispatchQueue.concurrentPerform(iterations: total) { _ in
             reporter.captureMessage(level: .error, target: "t", message: "race-probe")
         }
-        XCTAssertTrue(
-            waitUntil(timeout: 10) { hub.capturedCount == total },
-            "captured=\(hub.capturedCount) dropped=\(hub.droppedCount)")
+        // Captures are synchronous-after-start in the fixed design:
+        // every captureMessage has returned only after its capture
+        // executed, so the count must already be complete here.
+        XCTAssertEqual(hub.capturedCount, total, "dropped=\(hub.droppedCount)")
         XCTAssertEqual(hub.droppedCount, 0)
         XCTAssertEqual(hub.starterCalls, 1)
     }
@@ -137,8 +137,7 @@ final class TelemetryReporterTests: XCTestCase {
                     hub.noteStarterCall()
                     queue.async { hub.installHub() }
                 },
-                enabledCheck: { hub.isEnabled },
-                captureAction: { _, _ in hub.capture() },
+                    captureAction: { _, _ in hub.capture() },
                 flushAction: { _ in },
                 workQueue: queue,
                 state: state)
@@ -149,7 +148,7 @@ final class TelemetryReporterTests: XCTestCase {
         XCTAssertNotNil(second)
         first?.captureMessage(level: .error, target: "t", message: "first")
         second?.captureMessage(level: .error, target: "t", message: "second")
-        XCTAssertTrue(waitUntil(timeout: 10) { hub.capturedCount == 2 })
+        XCTAssertEqual(hub.capturedCount, 2)
         XCTAssertEqual(hub.starterCalls, 1, "second DSN must not start the SDK again")
         XCTAssertEqual(hub.droppedCount, 0)
     }
@@ -217,7 +216,6 @@ final class TelemetryReporterTests: XCTestCase {
                 hub.noteStarterCall()
                 queue.async { hub.installHub() }
             },
-            enabledCheck: { hub.isEnabled },
             captureAction: { _, _ in hub.capture() },
             flushAction: { _ in flushBox.increment() },
             workQueue: queue,
@@ -227,11 +225,11 @@ final class TelemetryReporterTests: XCTestCase {
         reporter?.flush(timeout: 5)
         XCTAssertEqual(flushBox.count, 1)
         XCTAssertEqual(hub.starterCalls, 1)
-        XCTAssertTrue(waitUntil(timeout: 10) { hub.capturedCount == 1 })
+        XCTAssertEqual(hub.capturedCount, 1)
     }
 }
 
-private final class FlushCounter: @unchecked Sendable {
+final class FlushCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var stored = 0
 
