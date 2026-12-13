@@ -91,7 +91,8 @@ fn backend_name(backend: ActiveBackend) -> &'static str {
 }
 
 /// Spawn the Auto-mode thread: probe now, select via [`next_backend`],
-/// log switches to stderr and wake the dispatcher; repeat every recheck
+/// log switches through the sink (default stderr) and wake the
+/// dispatcher; repeat every recheck
 /// interval. The very first probe selecting Noop (initial Noop→Noop)
 /// emits one warning line (backend names only, no secrets).
 pub(crate) fn spawn_probe_thread(inner: Arc<Inner>) {
@@ -112,13 +113,16 @@ pub(crate) fn spawn_probe_thread(inner: Arc<Inner>) {
                 {
                     let mut state = lock(&inner.state);
                     if first_probe && next == ActiveBackend::Noop {
-                        eprintln!(
+                        crate::sink::log_line(
                             "telemetry: backend -> noop \
-                             (hyperdx and rustrak unavailable, queueing events)"
+                             (hyperdx and rustrak unavailable, queueing events)",
                         );
                     }
                     if state.current != next {
-                        eprintln!("telemetry: backend -> {}", backend_name(next));
+                        crate::sink::log_line(&format!(
+                            "telemetry: backend -> {}",
+                            backend_name(next)
+                        ));
                         state.current = next;
                         switched = true;
                     }

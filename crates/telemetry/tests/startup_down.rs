@@ -10,12 +10,12 @@ use std::fmt;
 use std::io;
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use stardust_telemetry::{
-    capture_error, capture_message, flush_current, init, ActiveBackend, BackendKind, LogLevel,
-    TelemetryConfig,
+    capture_error, capture_message, flush_current, init, set_log_line_sink, ActiveBackend,
+    BackendKind, LogLevel, TelemetryConfig,
 };
 
 #[derive(Debug)]
@@ -78,6 +78,14 @@ impl HangingServer {
 
 #[test]
 fn both_down_starts_as_noop() {
+    // Capture manager/probe log lines (finding: both-dead warning must
+    // be observable, not just printed). Installed once for this binary.
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink_lines = lines.clone();
+    set_log_line_sink(Arc::new(move |line: &str| {
+        sink_lines.lock().unwrap().push(line.to_string());
+    }));
+
     let test_started = Instant::now();
     let mut hanging = HangingServer::start();
     let config = TelemetryConfig {
@@ -103,6 +111,28 @@ fn both_down_starts_as_noop() {
         ActiveBackend::Noop,
         "both backends down at startup -> Noop"
     );
+
+    // The probe thread's first selection is Noop→Noop: the both-dead
+    // warning line must be emitted through the sink exactly for that.
+    {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let warned = lines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.contains("backend -> noop"));
+            if warned {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "both-dead warning line not emitted within budget; lines: {:?}",
+                lines.lock().unwrap()
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
 
     // None of these may panic or block meaningfully; events queue.
     capture_message(LogLevel::Warn, "test", "queued-while-down-msg");
@@ -138,6 +168,17 @@ fn both_down_starts_as_noop() {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
+    // The switch line is emitted (under the state lock) before the new
+    // backend becomes visible, so it is already in the sink by now.
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("backend -> hyperdx")),
+        "switch line emitted through the sink; lines: {:?}",
+        lines.lock().unwrap()
+    );
 
     let req = mock.wait_for_body_contains("queued-while-down-msg", Duration::from_secs(5));
     assert_eq!(req.method, "POST");

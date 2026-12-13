@@ -20,8 +20,8 @@ static INIT_LOCK: Mutex<()> = Mutex::new(());
 
 pub(crate) struct Inner {
     pub(crate) config: TelemetryConfig,
-    hyperdx: Option<Arc<dyn Reporter>>,
-    rustrak: Option<Arc<dyn Reporter>>,
+    pub(crate) hyperdx: Option<Arc<dyn Reporter>>,
+    pub(crate) rustrak: Option<Arc<dyn Reporter>>,
     pub(crate) state: Mutex<State>,
     /// Signalled on enqueue, backend switch, and dispatch completion.
     pub(crate) cond: Condvar,
@@ -100,6 +100,34 @@ impl Inner {
             Err(_) => false,
         }
     }
+
+    /// Wait (up to `timeout`) for the queue to drain and any in-flight
+    /// batch to finish sending, then flush the current reporter.
+    pub(crate) fn flush(&self, timeout: Duration) {
+        let started = Instant::now();
+        let reporter = {
+            let mut state = lock(&self.state);
+            loop {
+                if state.queue.is_empty() && !state.in_flight {
+                    break;
+                }
+                let Some(remaining) = timeout.checked_sub(started.elapsed()) else {
+                    break;
+                };
+                if remaining.is_zero() {
+                    break;
+                }
+                match self.cond.wait_timeout(state, remaining) {
+                    Ok((guard, _)) => state = guard,
+                    Err(poisoned) => state = poisoned.into_inner().0,
+                }
+            }
+            self.reporter_for(state.current)
+        };
+        if let Some(reporter) = reporter {
+            reporter.flush(timeout);
+        }
+    }
 }
 
 type Reporters = (Option<Arc<dyn Reporter>>, Option<Arc<dyn Reporter>>);
@@ -162,29 +190,7 @@ impl TelemetryHandle {
     /// Wait (up to `timeout`) for the queue to drain and any in-flight
     /// batch to finish sending, then flush the current reporter.
     pub fn flush(&self, timeout: Duration) {
-        let started = Instant::now();
-        let reporter = {
-            let mut state = lock(&self.inner.state);
-            loop {
-                if state.queue.is_empty() && !state.in_flight {
-                    break;
-                }
-                let Some(remaining) = timeout.checked_sub(started.elapsed()) else {
-                    break;
-                };
-                if remaining.is_zero() {
-                    break;
-                }
-                match self.inner.cond.wait_timeout(state, remaining) {
-                    Ok((guard, _)) => state = guard,
-                    Err(poisoned) => state = poisoned.into_inner().0,
-                }
-            }
-            self.inner.reporter_for(state.current)
-        };
-        if let Some(reporter) = reporter {
-            reporter.flush(timeout);
-        }
+        self.inner.flush(timeout);
     }
 
     /// The backend currently selected (diagnostic API).

@@ -4,6 +4,7 @@ pub(crate) mod probe;
 pub(crate) mod queue;
 pub mod reporter;
 pub mod select;
+pub mod sink;
 pub(crate) mod threads;
 
 #[cfg(feature = "hyperdx")]
@@ -19,3 +20,4 @@ pub use probe::hyperdx_alive;
 pub use probe::rustrak_alive;
 pub use reporter::{Level, Reporter};
 pub use select::{next_backend, ActiveBackend};
+pub use sink::set_log_line_sink;

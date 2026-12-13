@@ -5,8 +5,10 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[derive(Clone)]
 pub struct CapturedRequest {
     pub method: String,
     pub path: String,
@@ -26,6 +28,11 @@ impl CapturedRequest {
 pub struct MockServer {
     pub port: u16,
     rx: Receiver<CapturedRequest>,
+    /// Every fully-read request, recorded BEFORE the server responds.
+    /// Lets flush-ordering assertions be deterministic: a client-side
+    /// flush can only return after this server's response, which is
+    /// written after the record is pushed here.
+    received_state: Arc<Mutex<Vec<CapturedRequest>>>,
 }
 
 impl MockServer {
@@ -53,11 +60,13 @@ impl MockServer {
     fn from_listener(listener: TcpListener) -> Self {
         let port = listener.local_addr().expect("local addr").port();
         let (tx, rx) = channel();
+        let received_state = Arc::new(Mutex::new(Vec::new()));
+        let thread_state = received_state.clone();
         std::thread::spawn(move || {
             for _ in 0..64 {
                 match listener.accept() {
                     Ok((stream, _)) => {
-                        if handle_connection(stream, &tx).is_err() {
+                        if handle_connection(stream, &tx, &thread_state).is_err() {
                             break;
                         }
                     }
@@ -65,7 +74,17 @@ impl MockServer {
                 }
             }
         });
-        Self { port, rx }
+        Self {
+            port,
+            rx,
+            received_state,
+        }
+    }
+
+    /// Snapshot of every request fully read so far (recorded before the
+    /// corresponding response was written). Immediate, never waits.
+    pub fn received(&self) -> Vec<CapturedRequest> {
+        self.received_state.lock().unwrap().clone()
     }
 
     pub fn wait_for(&self, timeout: Duration) -> CapturedRequest {
@@ -105,6 +124,7 @@ impl MockServer {
 fn handle_connection(
     mut stream: TcpStream,
     tx: &std::sync::mpsc::Sender<CapturedRequest>,
+    received_state: &Arc<Mutex<Vec<CapturedRequest>>>,
 ) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut buf: Vec<u8> = Vec::new();
@@ -152,12 +172,18 @@ fn handle_connection(
         }
         body.truncate(len);
     }
-    let _ = tx.send(CapturedRequest {
+    let captured = CapturedRequest {
         method,
         path,
         headers,
         body: String::from_utf8_lossy(&body).into_owned(),
-    });
+    };
+    // Record BEFORE responding: any client flush that returns only after
+    // this response is guaranteed to observe the request already present
+    // in `received_state` (push happens-before write happens-before the
+    // client's flush return) — no polling needed to prove ordering.
+    received_state.lock().unwrap().push(captured.clone());
+    let _ = tx.send(captured);
     stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")?;
     stream.flush()?;
     Ok(())

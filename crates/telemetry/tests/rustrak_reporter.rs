@@ -38,29 +38,18 @@ fn envelope_payload(body: &str) -> Value {
     serde_json::from_str(payload).expect("event payload is valid JSON")
 }
 
-/// Collect requests until one's body contains `needle`; total budget is
-/// `budget` (used as the ≤200ms post-flush grace in the ordering check
-/// and as a longer wait when collecting concurrent traffic).
-fn collect_until_contains(
-    mock: &common::MockServer,
-    needle: &str,
-    budget: Duration,
-) -> common::CapturedRequest {
-    let deadline = Instant::now() + budget;
-    loop {
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .unwrap_or(Duration::ZERO);
-        assert!(
-            !remaining.is_zero(),
-            "no envelope containing {needle:?} within {budget:?}"
-        );
-        match mock.poll_for(remaining) {
-            Some(req) if req.body.contains(needle) => return req,
-            Some(_) => continue,
-            None => panic!("no envelope containing {needle:?} within {budget:?}"),
-        }
-    }
+/// Deterministic flush-ordering check (no polling, no grace): the mock
+/// records each fully-read request into shared state BEFORE writing its
+/// 200 response. Sentry's `flush` returns only after the transport
+/// thread has received that response, so by happens-before (push →
+/// response write → client receipt → flush return) the envelope must
+/// ALREADY be in `received()` when `flush` returns. A single immediate
+/// snapshot assertion therefore proves the ordering.
+fn received_with(mock: &common::MockServer, needle: &str) -> common::CapturedRequest {
+    mock.received()
+        .into_iter()
+        .find(|req| req.body.contains(needle))
+        .unwrap_or_else(|| panic!("envelope containing {needle:?} already recorded after flush"))
 }
 
 #[test]
@@ -72,9 +61,11 @@ fn rustrak_reporter_posts_envelope() {
     reporter.capture_error(&BoomError, "test-context");
     reporter.flush(Duration::from_secs(2));
 
-    // Flush ordering proof: the request must already be received when
-    // flush returns (≤200ms grace for transport-thread scheduling only).
-    let req = collect_until_contains(&mock, "boom: something failed", Duration::from_millis(200));
+    // Flush ordering proof (deterministic, zero-grace): flush returns
+    // only after the transport received the mock's 200, and the mock
+    // records requests before responding — so the envelope must already
+    // be in server-side state right now, with no waiting loop.
+    let req = received_with(&mock, "boom: something failed");
     assert_eq!(req.method, "POST");
     assert!(
         req.path.contains("/api/1/envelope/"),
@@ -109,10 +100,10 @@ fn rustrak_reporter_posts_envelope() {
         .expect("environment present in event payload");
     assert!(!environment.is_empty());
 
-    // capture_message envelope at info level.
+    // capture_message envelope at info level (same zero-grace proof).
     reporter.capture_message(LogLevel::Info, "test-target", "hello-info-message");
     reporter.flush(Duration::from_secs(2));
-    let msg_req = collect_until_contains(&mock, "hello-info-message", Duration::from_millis(200));
+    let msg_req = received_with(&mock, "hello-info-message");
     let msg_payload = envelope_payload(&msg_req.body);
     assert_eq!(msg_payload["level"], "info");
 }
