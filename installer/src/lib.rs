@@ -5,7 +5,10 @@
 //! подписи, что у ядра (`crates/update-sign`), — одна проверка на всех.
 
 pub mod install;
+pub mod launch;
 pub mod manifest;
+pub mod state;
+pub mod updater;
 
 /// Ошибка установщика: короткий код + человеческий текст.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,5 +34,5 @@ impl std::error::Error for InstallError {}
 pub type Result<T> = std::result::Result<T, InstallError>;
 
 /// Адрес канала: единственное место распространения нового лаунчера.
-pub const DEFAULT_MANIFEST_URL: &str =
-    "https://star.mitsuki.cc/launcher/stable/windows.json";
+/// Манифесты компонентов лежат как `{DEFAULT_CHANNEL_URL}/<компонент>.json`.
+pub const DEFAULT_CHANNEL_URL: &str = "https://star.mitsuki.cc/launcher/stable";

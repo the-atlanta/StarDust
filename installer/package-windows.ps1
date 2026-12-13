@@ -18,17 +18,33 @@ Write-Host "== 2/5 сборка WinUI =="
 dotnet build clients\windows-winui\Stardust.sln -c Release -p:Platform=x64
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
 
-Write-Host "== 3/5 пакет клиента =="
-$stage = Join-Path $Out "client"
+Write-Host "== 3/5 пакеты компонентов =="
 $www = Join-Path $Out "www"
-Remove-Item $stage, $www -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory $stage, $www | Out-Null
+$stable = Join-Path $www "stable"
+Remove-Item $www -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $stable | Out-Null
+function Zip-Hash([string]$stageDir, [string]$zipPath) {
+  Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
+  (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
+}
+$hashes = @{}
+# core
+$stageCore = Join-Path $Out "stage-core"
+New-Item -ItemType Directory $stageCore | Out-Null
+Copy-Item "target\release\stardust-core.exe" $stageCore -Force
+$hashes.core = Zip-Hash $stageCore (Join-Path $stable "core.zip")
+# winui (ядро внутри не едет — отдельным компонентом)
+$stageWinui = Join-Path $Out "stage-winui"
+New-Item -ItemType Directory $stageWinui | Out-Null
 $winui = "clients\windows-winui\StardustApp\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64"
-Copy-Item "$winui\*" $stage -Recurse -Force
-# Ядро едет внутри установщика, отдельным файлом в пакете не нужно.
-$zip = Join-Path $www "client.zip"
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
-$sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+Copy-Item "$winui\*" $stageWinui -Recurse -Force
+Remove-Item (Join-Path $stageWinui "stardust-core.exe") -Force -ErrorAction SilentlyContinue
+$hashes.winui = Zip-Hash $stageWinui (Join-Path $stable "winui.zip")
+# gpui
+$stageGpui = Join-Path $Out "stage-gpui"
+New-Item -ItemType Directory $stageGpui | Out-Null
+Copy-Item "target\release\stardust-gpui.exe" $stageGpui -Force
+$hashes.gpui = Zip-Hash $stageGpui (Join-Path $stable "gpui.zip")
 
 Write-Host "== 4/5 мигратор внутрь установщика =="
 cargo build --release -p stardust-installer --bin stardust-migrate
@@ -37,25 +53,31 @@ New-Item -ItemType Directory "installer\assets" -Force | Out-Null
 Copy-Item "target\release\stardust-migrate.exe" "installer\assets\stardust-migrate.exe" -Force
 cargo build --release -p stardust-installer --bin stardust-installer
 if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
-Copy-Item "target\release\stardust-installer.exe" $www -Force
+Copy-Item "target\release\stardust-installer.exe" (Join-Path $www "StarDust-Setup.exe") -Force
 
-Write-Host "== 5/5 подпись манифеста =="
-$manifest = [ordered]@{
-  version = $Version
-  channel = "stable"
-  url = "https://star.mitsuki.cc/launcher/stable/client.zip"
-  sha256 = $sha
-  signature_hex = ""
-  min_protocol = "1"
-  rollout_percent = 100
-  mandatory = $false
+Write-Host "== 5/5 подпись манифестов компонентов =="
+cargo build --release -p stardust-installer --bin sign-manifest
+if ($LASTEXITCODE -ne 0) { throw "signer build failed" }
+$utf8NoBom = New-Object System.Text.UTF8Encoding $false
+foreach ($comp in @("core", "winui", "gpui")) {
+  $manifest = [ordered]@{
+    version = $Version
+    channel = "stable"
+    url = "https://star.mitsuki.cc/launcher/stable/$comp.zip"
+    sha256 = $hashes[$comp]
+    signature_hex = ""
+    min_protocol = "1"
+    rollout_percent = 100
+    mandatory = $false
+  }
+  $unsigned = Join-Path $Out "manifest-$comp-unsigned.json"
+  [System.IO.File]::WriteAllText($unsigned, ($manifest | ConvertTo-Json), $utf8NoBom)
+  $signed = Get-Content $unsigned -Raw | & "target\release\sign-manifest.exe"
+  [System.IO.File]::WriteAllText((Join-Path $stable "$comp.json"), $signed, $utf8NoBom)
+  Remove-Item $unsigned
 }
-$unsigned = Join-Path $Out "manifest-unsigned.json"
-$manifest | ConvertTo-Json | Set-Content $unsigned -Encoding utf8
-Get-Content $unsigned -Raw | & "target\release\sign-manifest.exe" | Set-Content (Join-Path $www "windows.json") -Encoding utf8
-Remove-Item $unsigned
 
 Write-Host ""
-Write-Host "Готово. Залить в R2 (star.mitsuki.cc/launcher/stable/):"
-Get-ChildItem $www | ForEach-Object { Write-Host "  $($_.Name)  $($_.Length) B" }
-Write-Host "Установщик для тестеров: $www\stardust-installer.exe"
+Write-Host "Готово. Залить в R2:"
+Get-ChildItem $www -Recurse -File | ForEach-Object { Write-Host "  $($_.FullName.Replace((Resolve-Path $www).Path,''))  $($_.Length) B" }
+Write-Host "Установщик для тестеров: $www\StarDust-Setup.exe"

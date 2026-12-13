@@ -75,17 +75,47 @@ pub fn extract_zip(bytes: &[u8], dest: &Path) -> Result<()> {
     Ok(())
 }
 
+pub use crate::state::{
+    component_dir, load_state, record_component, rollback_components, save_state,
+    InstallState,
+};
+
 /// Имя каталога версии: только безопасные символы.
-pub fn version_dir(root: &Path, version: &str) -> Result<PathBuf> {
-    let safe = !version.is_empty()
+pub fn is_safe_version(version: &str) -> bool {
+    !version.is_empty()
         && version.len() <= 32
         && version
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
-    if !safe {
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+pub fn version_dir(root: &Path, version: &str) -> Result<PathBuf> {
+    if !is_safe_version(version) {
         return Err(InstallError::new("installer.bad_version", "недопустимая версия"));
     }
     Ok(root.join(format!("app-{version}")))
+}
+
+/// В распакованном компоненте должен быть его главный exe.
+pub fn ensure_component_download_marker(dir: &Path, component: &str) -> Result<()> {
+    let exe = match component {
+        "core" => "stardust-core.exe",
+        "winui" => "StardustApp.exe",
+        "gpui" => "stardust-gpui.exe",
+        _ => {
+            return Err(InstallError::new(
+                "installer.bad_component",
+                "недопустимый компонент",
+            ))
+        }
+    };
+    if !dir.join(exe).exists() {
+        return Err(InstallError::new(
+            "installer.bad_package",
+            format!("в пакете {component} нет {exe}"),
+        ));
+    }
+    Ok(())
 }
 
 /// Переключить текущую версию: `prev.txt` хранит прошлую для отката.
