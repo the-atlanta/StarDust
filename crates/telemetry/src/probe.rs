@@ -91,28 +91,44 @@ fn backend_name(backend: ActiveBackend) -> &'static str {
 }
 
 /// Spawn the Auto-mode thread: probe now, select via [`next_backend`],
-/// log switches to stderr, drain the queue; repeat every recheck interval.
+/// log switches to stderr and wake the dispatcher; repeat every recheck
+/// interval. The very first probe selecting Noop (initial Noop→Noop)
+/// emits one warning line (backend names only, no secrets).
 pub(crate) fn spawn_probe_thread(inner: Arc<Inner>) {
     let _ = std::thread::Builder::new()
         .name("telemetry-probe".to_string())
-        .spawn(move || loop {
-            let config = &inner.config;
-            let hyperdx_alive = probe_hyperdx(config);
-            let rustrak_alive = probe_rustrak(config);
-            let current = lock(&inner.state).current;
-            let next = inner.effective(
-                next_backend(BackendKind::Auto, current, hyperdx_alive, rustrak_alive),
-                rustrak_alive,
-            );
-            {
-                let mut state = lock(&inner.state);
-                if state.current != next {
-                    eprintln!("telemetry: backend -> {}", backend_name(next));
-                    state.current = next;
-                    inner.drain_locked(&mut state);
+        .spawn(move || {
+            let mut first_probe = true;
+            loop {
+                let config = &inner.config;
+                let hyperdx_alive = probe_hyperdx(config);
+                let rustrak_alive = probe_rustrak(config);
+                let current = lock(&inner.state).current;
+                let next = inner.effective(
+                    next_backend(BackendKind::Auto, current, hyperdx_alive, rustrak_alive),
+                    rustrak_alive,
+                );
+                let mut switched = false;
+                {
+                    let mut state = lock(&inner.state);
+                    if first_probe && next == ActiveBackend::Noop {
+                        eprintln!(
+                            "telemetry: backend -> noop \
+                             (hyperdx and rustrak unavailable, queueing events)"
+                        );
+                    }
+                    if state.current != next {
+                        eprintln!("telemetry: backend -> {}", backend_name(next));
+                        state.current = next;
+                        switched = true;
+                    }
                 }
+                first_probe = false;
+                if switched {
+                    inner.cond.notify_all();
+                }
+                std::thread::sleep(config.recheck_interval);
             }
-            std::thread::sleep(config.recheck_interval);
         });
 }
 

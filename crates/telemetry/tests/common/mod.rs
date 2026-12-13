@@ -5,7 +5,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub struct CapturedRequest {
     pub method: String,
@@ -31,10 +31,30 @@ pub struct MockServer {
 impl MockServer {
     pub fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+        Self::from_listener(listener)
+    }
+
+    /// Bind a specific port, retrying briefly (used after a previous
+    /// listener on the same port has been shut down).
+    pub fn start_on(port: u16) -> Self {
+        let mut last_err = None;
+        for _ in 0..100 {
+            match TcpListener::bind(("127.0.0.1", port)) {
+                Ok(listener) => return Self::from_listener(listener),
+                Err(err) => {
+                    last_err = Some(err);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+        panic!("bind mock server on port {port}: {last_err:?}");
+    }
+
+    fn from_listener(listener: TcpListener) -> Self {
         let port = listener.local_addr().expect("local addr").port();
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            for _ in 0..16 {
+            for _ in 0..64 {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         if handle_connection(stream, &tx).is_err() {
@@ -53,6 +73,31 @@ impl MockServer {
             Ok(req) => req,
             Err(RecvTimeoutError::Timeout) => panic!("mock server got no request in {timeout:?}"),
             Err(RecvTimeoutError::Disconnected) => panic!("mock server channel disconnected"),
+        }
+    }
+
+    /// Non-panicking receive: returns `None` if nothing arrives in time.
+    pub fn poll_for(&self, timeout: Duration) -> Option<CapturedRequest> {
+        self.rx.recv_timeout(timeout).ok()
+    }
+
+    /// Receive requests (discarding non-matching) until one's body
+    /// contains `needle`, within the overall timeout budget.
+    pub fn wait_for_body_contains(&self, needle: &str, timeout: Duration) -> CapturedRequest {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .unwrap_or(Duration::ZERO);
+            assert!(
+                !remaining.is_zero(),
+                "mock server got no request containing {needle:?} in {timeout:?}"
+            );
+            match self.rx.recv_timeout(remaining) {
+                Ok(req) if req.body.contains(needle) => return req,
+                Ok(_) => continue,
+                Err(_) => panic!("mock server got no request containing {needle:?} in {timeout:?}"),
+            }
         }
     }
 }

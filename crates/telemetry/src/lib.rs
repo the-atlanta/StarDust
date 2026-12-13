@@ -4,6 +4,7 @@ pub(crate) mod probe;
 pub(crate) mod queue;
 pub mod reporter;
 pub mod select;
+pub(crate) mod threads;
 
 #[cfg(feature = "hyperdx")]
 pub mod hyperdx;

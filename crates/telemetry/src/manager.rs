@@ -1,21 +1,19 @@
-//! Telemetry manager: owns the reporters, the bounded pre-selection queue,
-//! the background probe thread (Auto mode, see [`crate::probe`]), and the
-//! panic hook. Exposes a process-global handle set by [`init`].
+//! Telemetry manager: owns the reporters and the bounded event queue.
+//! `capture_*` only enqueues (never touches reporters/network on the
+//! caller thread); the dispatcher thread (see `threads`) sends events.
+//! Exposes a process-global handle set by [`init`].
 
 use std::collections::VecDeque;
 use std::error::Error;
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use crate::config::LogLevel;
 use crate::probe::spawn_probe_thread;
-use crate::queue::{
-    dispatch_event, in_dispatch, lock, push_queue, QueuedEvent, State, StoredError,
-};
-use crate::reporter::{first_line_truncated, Reporter};
+use crate::queue::{in_dispatch, lock, push_queue, QueuedEvent, State};
+use crate::reporter::{captured_backtrace_text, error_chain, Reporter};
+use crate::threads::{install_panic_hook, spawn_dispatcher};
 use crate::{ActiveBackend, BackendKind, TelemetryConfig};
-
-const TYPE_MAX_CHARS: usize = 128;
 
 static GLOBAL: OnceLock<TelemetryHandle> = OnceLock::new();
 static INIT_LOCK: Mutex<()> = Mutex::new(());
@@ -25,6 +23,8 @@ pub(crate) struct Inner {
     hyperdx: Option<Arc<dyn Reporter>>,
     rustrak: Option<Arc<dyn Reporter>>,
     pub(crate) state: Mutex<State>,
+    /// Signalled on enqueue, backend switch, and dispatch completion.
+    pub(crate) cond: Condvar,
 }
 
 impl Inner {
@@ -42,7 +42,9 @@ impl Inner {
             state: Mutex::new(State {
                 current,
                 queue: VecDeque::new(),
+                in_flight: false,
             }),
+            cond: Condvar::new(),
         }
     }
 
@@ -69,46 +71,33 @@ impl Inner {
         }
     }
 
-    /// Dispatch directly when a backend is active and nothing is queued;
-    /// otherwise enqueue (dropping the oldest at capacity) and drain if a
-    /// backend has since become active.
+    /// Enqueue only: bounded queue, drop-oldest, wake the dispatcher.
+    /// Checked against the dispatch reentrancy guard at entry (all paths).
     pub(crate) fn submit(&self, event: QueuedEvent) {
-        if self.config.backend == BackendKind::Off {
+        if self.config.backend == BackendKind::Off || in_dispatch() {
             return;
         }
-        enum Path {
-            Direct(Arc<dyn Reporter>),
-            Queued,
-        }
-        let path = {
+        {
             let mut state = lock(&self.state);
-            if state.current != ActiveBackend::Noop && state.queue.is_empty() {
-                match self.reporter_for(state.current) {
-                    Some(reporter) => Path::Direct(reporter),
-                    None => {
-                        push_queue(&mut state.queue, event.clone());
-                        Path::Queued
-                    }
-                }
-            } else {
-                push_queue(&mut state.queue, event.clone());
-                if state.current != ActiveBackend::Noop {
-                    self.drain_locked(&mut state);
-                }
-                Path::Queued
-            }
-        };
-        if let Path::Direct(reporter) = path {
-            dispatch_event(&reporter, &event);
+            push_queue(&mut state.queue, event);
         }
+        self.cond.notify_all();
     }
 
-    pub(crate) fn drain_locked(&self, state: &mut State) {
-        let Some(reporter) = self.reporter_for(state.current) else {
-            return;
-        };
-        while let Some(event) = state.queue.pop_front() {
-            dispatch_event(&reporter, &event);
+    /// Non-blocking enqueue for the panic hook: drops the event when the
+    /// state lock is contended — never blocks, never panics.
+    pub(crate) fn try_submit(&self, event: QueuedEvent) -> bool {
+        if self.config.backend == BackendKind::Off || in_dispatch() {
+            return false;
+        }
+        match self.state.try_lock() {
+            Ok(mut state) => {
+                push_queue(&mut state.queue, event);
+                drop(state);
+                self.cond.notify_all();
+                true
+            }
+            Err(_) => false,
         }
     }
 }
@@ -147,18 +136,20 @@ pub struct TelemetryHandle {
 
 impl TelemetryHandle {
     pub fn capture_error(&self, error: &(dyn Error + Send + Sync), context: &str) {
-        if self.inner.config.backend == BackendKind::Off {
+        if self.inner.config.backend == BackendKind::Off || in_dispatch() {
             return;
         }
+        // Chain + backtrace are captured here, at the call site, and
+        // stored in the queued event — dispatch never re-derives them.
         self.inner.submit(QueuedEvent::Error {
-            message: error.to_string(),
-            ty: first_line_truncated(&format!("{error:?}"), TYPE_MAX_CHARS),
+            chain: error_chain(error),
+            backtrace: captured_backtrace_text(),
             context: context.to_string(),
         });
     }
 
     pub fn capture_message(&self, level: LogLevel, target: &str, message: &str) {
-        if level < self.inner.config.log_threshold {
+        if level < self.inner.config.log_threshold || in_dispatch() {
             return;
         }
         self.inner.submit(QueuedEvent::Message {
@@ -168,20 +159,44 @@ impl TelemetryHandle {
         });
     }
 
+    /// Wait (up to `timeout`) for the queue to drain and any in-flight
+    /// batch to finish sending, then flush the current reporter.
     pub fn flush(&self, timeout: Duration) {
+        let started = Instant::now();
         let reporter = {
-            let state = lock(&self.inner.state);
+            let mut state = lock(&self.inner.state);
+            loop {
+                if state.queue.is_empty() && !state.in_flight {
+                    break;
+                }
+                let Some(remaining) = timeout.checked_sub(started.elapsed()) else {
+                    break;
+                };
+                if remaining.is_zero() {
+                    break;
+                }
+                match self.inner.cond.wait_timeout(state, remaining) {
+                    Ok((guard, _)) => state = guard,
+                    Err(poisoned) => state = poisoned.into_inner().0,
+                }
+            }
             self.inner.reporter_for(state.current)
         };
         if let Some(reporter) = reporter {
             reporter.flush(timeout);
         }
     }
+
+    /// The backend currently selected (diagnostic API).
+    pub fn current_backend(&self) -> ActiveBackend {
+        lock(&self.inner.state).current
+    }
 }
 
 /// Initialize the process-global telemetry manager. A second call returns
 /// the existing handle. The panic hook is installed immediately (chaining
-/// any previous hook); in Auto mode a probing thread selects the backend.
+/// any previous hook), the dispatcher thread starts, and in Auto mode a
+/// probing thread selects the backend (init never probes synchronously).
 pub fn init(config: TelemetryConfig, component: &'static str) -> TelemetryHandle {
     if let Some(handle) = GLOBAL.get() {
         return handle.clone();
@@ -191,11 +206,12 @@ pub fn init(config: TelemetryConfig, component: &'static str) -> TelemetryHandle
         return handle.clone();
     }
     let inner = Arc::new(Inner::new(config, component));
+    spawn_dispatcher(inner.clone());
     let handle = TelemetryHandle {
         inner: inner.clone(),
     };
     let _ = GLOBAL.set(handle.clone());
-    install_panic_hook(handle.clone());
+    install_panic_hook(inner.clone());
     if inner.config.backend == BackendKind::Auto {
         spawn_probe_thread(inner);
     }
@@ -221,34 +237,4 @@ pub fn flush_current(timeout: Duration) {
     if let Some(handle) = GLOBAL.get() {
         handle.flush(timeout);
     }
-}
-
-fn install_panic_hook(handle: TelemetryHandle) {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
-            s.to_string()
-        } else if let Some(s) = info.payload().downcast_ref::<String>() {
-            s.clone()
-        } else {
-            "unknown panic payload".to_string()
-        };
-        let mut message = format!("panic: {payload}");
-        if let Some(location) = info.location() {
-            message.push_str(&format!(
-                " at {}:{}:{}",
-                location.file(),
-                location.line(),
-                location.column()
-            ));
-        }
-        if !in_dispatch() {
-            let error = StoredError {
-                message,
-                ty: "panic".to_string(),
-            };
-            handle.capture_error(&error, "panic");
-        }
-        previous(info);
-    }));
 }

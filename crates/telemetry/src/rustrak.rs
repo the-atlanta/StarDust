@@ -1,5 +1,8 @@
-//! Rustrak reporter: Sentry protocol over an owned [`sentry::Hub`]
-//! instance (no process-global `sentry::init`).
+//! Rustrak reporter: Sentry protocol over a shared client. Only the
+//! `Arc<sentry::Client>` is shared; every capture builds a fresh
+//! `sentry::Hub` for that call (a hub shared across threads via
+//! `with_scope` can panic — e.g. ScopeGuard drop order — in sentry-core
+//! 0.49). No process-global `sentry::init` is used.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -7,16 +10,12 @@ use std::time::Duration;
 
 use sentry::protocol::{Event, Exception, Level as SentryLevel};
 
-use crate::reporter::{captured_backtrace, first_line_truncated, Level, Reporter};
-
-/// `exception.type` cap (chars).
-const TYPE_MAX_CHARS: usize = 128;
-/// Captured backtrace text cap (chars) before parsing into frames.
-const STACKTRACE_MAX_CHARS: usize = 8192;
+use crate::reporter::{
+    extract_error, truncate_line_boundary, Level, Reporter, STACKTRACE_MAX_CHARS,
+};
 
 /// Reporter posting Sentry-protocol envelopes to a Rustrak DSN.
 pub struct RustrakReporter {
-    hub: Arc<sentry::Hub>,
     client: Arc<sentry::Client>,
     component: &'static str,
 }
@@ -45,15 +44,15 @@ impl RustrakReporter {
         options.default_integrations = false;
         let options = sentry::apply_defaults(options);
         let client = Arc::new(sentry::Client::with_options(options));
-        let hub = Arc::new(sentry::Hub::new(
-            Some(client.clone()),
+        Some(Self { client, component })
+    }
+
+    /// A fresh hub for one capture call on the current thread.
+    fn fresh_hub(&self) -> sentry::Hub {
+        sentry::Hub::new(
+            Some(self.client.clone()),
             Arc::new(sentry::Scope::default()),
-        ));
-        Some(Self {
-            hub,
-            client,
-            component,
-        })
+        )
     }
 }
 
@@ -68,44 +67,57 @@ fn sentry_level(level: Level) -> SentryLevel {
 
 impl Reporter for RustrakReporter {
     fn capture_error(&self, error: &(dyn Error + Send + Sync), context: &str) {
-        let ty = first_line_truncated(&format!("{error:?}"), TYPE_MAX_CHARS);
-        let backtrace = captured_backtrace(STACKTRACE_MAX_CHARS);
-        let stacktrace = sentry::integrations::backtrace::parse_stacktrace(&backtrace);
+        // Chain (oldest→newest) + backtrace are captured at the call site
+        // for queued events; derived here for direct reporter calls.
+        let (chain, backtrace) = extract_error(error);
+        let truncated = truncate_line_boundary(&backtrace, STACKTRACE_MAX_CHARS);
+        let stacktrace = sentry::integrations::backtrace::parse_stacktrace(&truncated);
+        let newest_idx = chain.len().saturating_sub(1);
+        let exceptions: Vec<Exception> = chain
+            .iter()
+            .enumerate()
+            .map(|(idx, info)| Exception {
+                ty: info.ty.clone(),
+                value: Some(info.message.clone()),
+                stacktrace: if idx == newest_idx {
+                    stacktrace.clone()
+                } else {
+                    None
+                },
+                ..Default::default()
+            })
+            .collect();
         let event = Event {
             level: SentryLevel::Error,
-            exception: vec![Exception {
-                ty,
-                value: Some(error.to_string()),
-                stacktrace,
-                ..Default::default()
-            }]
-            .into(),
+            exception: exceptions.into(),
             ..Default::default()
         };
+        let hub = self.fresh_hub();
         let component = self.component;
-        self.hub.with_scope(
+        hub.with_scope(
             |scope| {
                 scope.set_tag("context", context.to_string());
                 scope.set_tag("component", component.to_string());
                 scope.set_level(Some(SentryLevel::Error));
             },
             || {
-                self.hub.capture_event(event);
+                hub.capture_event(event);
             },
         );
     }
 
     fn capture_message(&self, level: Level, target: &str, message: &str) {
         let sentry_level = sentry_level(level);
+        let hub = self.fresh_hub();
         let component = self.component;
-        self.hub.with_scope(
+        hub.with_scope(
             |scope| {
                 scope.set_tag("target", target.to_string());
                 scope.set_tag("component", component.to_string());
                 scope.set_level(Some(sentry_level));
             },
             || {
-                self.hub.capture_message(message, sentry_level);
+                hub.capture_message(message, sentry_level);
             },
         );
     }

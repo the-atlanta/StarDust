@@ -12,23 +12,25 @@ use opentelemetry_otlp::{LogExporter, Protocol, WithExportConfig, WithHttpConfig
 use opentelemetry_sdk::logs::{SdkLogger, SdkLoggerProvider};
 use opentelemetry_sdk::Resource;
 
-use crate::reporter::{captured_backtrace, first_line_truncated, Level, Reporter};
+use crate::reporter::{extract_error, Level, Reporter};
 
 /// Default per-request timeout for the OTLP exporter.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
-/// `exception.type` attribute cap (chars).
-const TYPE_MAX_CHARS: usize = 128;
-/// `exception.stacktrace` attribute cap (chars).
-const STACKTRACE_MAX_CHARS: usize = 8192;
 
-/// Ensure the exporter endpoint ends with `/v1/logs`.
+/// Ensure the exporter endpoint ends with exactly one `/v1/logs`:
+/// repeated trailing `/v1/logs` suffixes collapse to one, a missing
+/// suffix is appended. Endpoints carrying a query string are left
+/// untouched (never appended to).
 pub(crate) fn normalize_endpoint(endpoint: &str) -> String {
     let trimmed = endpoint.trim().trim_end_matches('/');
-    if trimmed.ends_with("/v1/logs") {
-        trimmed.to_string()
-    } else {
-        format!("{trimmed}/v1/logs")
+    if trimmed.contains('?') {
+        return trimmed.to_string();
     }
+    let mut base = trimmed;
+    while let Some(stripped) = base.strip_suffix("/v1/logs") {
+        base = stripped.trim_end_matches('/');
+    }
+    format!("{base}/v1/logs")
 }
 
 /// Map a [`Level`] to the OTLP severity number (Trace=1 .. Error=17).
@@ -108,10 +110,14 @@ impl HyperDxReporter {
 
 impl Reporter for HyperDxReporter {
     fn capture_error(&self, error: &(dyn Error + Send + Sync), context: &str) {
-        let message = error.to_string();
-        let ty = first_line_truncated(&format!("{error:?}"), TYPE_MAX_CHARS);
-        let backtrace = captured_backtrace(STACKTRACE_MAX_CHARS);
-        // Exception record with structured exception attributes.
+        // Chain + backtrace come from the call site (stored in the queued
+        // event) or are derived/captured here for direct reporter calls.
+        // The exception record uses the outermost (newest) error.
+        let (chain, backtrace) = extract_error(error);
+        let (ty, message) = match chain.last() {
+            Some(newest) => (newest.ty.clone(), newest.message.clone()),
+            None => ("Error".to_string(), error.to_string()),
+        };
         self.emit(
             Level::Error,
             context,
@@ -159,6 +165,34 @@ mod tests {
         assert_eq!(
             normalize_endpoint("http://127.0.0.1:4318/v1/logs/"),
             "http://127.0.0.1:4318/v1/logs"
+        );
+    }
+
+    #[test]
+    fn normalize_endpoint_collapses_repeated_suffixes() {
+        assert_eq!(
+            normalize_endpoint("http://127.0.0.1:4318/v1/logs/v1/logs"),
+            "http://127.0.0.1:4318/v1/logs"
+        );
+        assert_eq!(
+            normalize_endpoint("http://127.0.0.1:4318/v1/logs/v1/logs/"),
+            "http://127.0.0.1:4318/v1/logs"
+        );
+        assert_eq!(
+            normalize_endpoint("http://127.0.0.1:4318/v1/logs/v1/logs/v1/logs"),
+            "http://127.0.0.1:4318/v1/logs"
+        );
+    }
+
+    #[test]
+    fn normalize_endpoint_leaves_query_bearing_endpoints_untouched() {
+        assert_eq!(
+            normalize_endpoint("http://127.0.0.1:4318?token=abc"),
+            "http://127.0.0.1:4318?token=abc"
+        );
+        assert_eq!(
+            normalize_endpoint("http://127.0.0.1:4318/v1/logs?token=abc"),
+            "http://127.0.0.1:4318/v1/logs?token=abc"
         );
     }
 

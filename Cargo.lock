@@ -6673,6 +6673,7 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "sentry",
+ "serde_json",
  "ureq 2.12.1",
 ]
 

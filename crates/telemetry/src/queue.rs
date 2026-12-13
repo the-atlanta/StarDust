@@ -1,25 +1,46 @@
-//! Bounded event queue and dispatch used by the manager while no backend
-//! has been selected yet (cap 256, oldest dropped).
+//! Bounded event queue, shared state, and dispatch used by the manager.
+//! The dispatcher thread (see `threads`) pops batches under a short lock
+//! and dispatches outside it; submitters only enqueue (cap 256, oldest
+//! dropped) so caller threads never touch the network.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::error::Error;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::config::LogLevel;
-use crate::reporter::Reporter;
+use crate::reporter::{ErrorInfo, Reporter};
 use crate::ActiveBackend;
 
-/// Maximum queued events held while no backend is selected.
+/// Maximum queued events (drop-oldest beyond this).
 pub(crate) const QUEUE_CAPACITY: usize = 256;
 
 thread_local! {
-    static IN_DISPATCH: Cell<bool> = const { Cell::new(false) };
+    /// Counting reentrancy guard: >0 while this thread is inside reporter
+    /// dispatch. Restored to the previous value on guard drop.
+    static DISPATCH_DEPTH: Cell<usize> = const { Cell::new(0) };
 }
 
 pub(crate) fn in_dispatch() -> bool {
-    IN_DISPATCH.with(|cell| cell.get())
+    DISPATCH_DEPTH.with(|cell| cell.get() > 0)
+}
+
+thread_local! {
+    /// Backtrace captured at the original capture call site, handed to
+    /// the reporter for exactly one queued dispatch on this thread
+    /// (the dispatcher thread). `dyn Error + Send + Sync` has no
+    /// downcast, so the linked `StoredError` chain carries type/message
+    /// via `source()` and the backtrace travels through this slot.
+    static PENDING_BACKTRACE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn set_pending_backtrace(backtrace: String) {
+    PENDING_BACKTRACE.with(|slot| *slot.borrow_mut() = Some(backtrace));
+}
+
+pub(crate) fn take_pending_backtrace() -> Option<String> {
+    PENDING_BACKTRACE.with(|slot| slot.borrow_mut().take())
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -28,12 +49,34 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Owned error rebuilt from a queued event at dispatch time. Its `Debug`
-/// output is just the type name so reporters derive `exception.type`
-/// (Debug first line) exactly as for a live error.
+/// Owned error rebuilt from a queued event at dispatch time: a linked
+/// list mirroring the original `source()` chain (head = newest error),
+/// built from the chain captured at the original call site. Walking it
+/// with `reporter::error_chain` reproduces the stored type/message list
+/// exactly (Debug renders just the type token, Display the message).
 pub(crate) struct StoredError {
-    pub message: String,
-    pub ty: String,
+    ty: String,
+    message: String,
+    source: Option<Box<StoredError>>,
+}
+
+impl StoredError {
+    /// Build from a chain ordered oldest→newest.
+    pub(crate) fn from_chain(chain: Vec<ErrorInfo>) -> Self {
+        let mut head: Option<Box<StoredError>> = None;
+        for info in chain {
+            head = Some(Box::new(StoredError {
+                ty: info.ty,
+                message: info.message,
+                source: head,
+            }));
+        }
+        head.map(|boxed| *boxed).unwrap_or_else(|| StoredError {
+            ty: "Error".to_string(),
+            message: "Error".to_string(),
+            source: None,
+        })
+    }
 }
 
 impl fmt::Display for StoredError {
@@ -48,13 +91,19 @@ impl fmt::Debug for StoredError {
     }
 }
 
-impl Error for StoredError {}
+impl Error for StoredError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source
+            .as_deref()
+            .map(|inner| inner as &(dyn Error + 'static))
+    }
+}
 
 #[derive(Clone)]
 pub(crate) enum QueuedEvent {
     Error {
-        message: String,
-        ty: String,
+        chain: Vec<ErrorInfo>,
+        backtrace: String,
         context: String,
     },
     Message {
@@ -67,6 +116,8 @@ pub(crate) enum QueuedEvent {
 pub(crate) struct State {
     pub current: ActiveBackend,
     pub queue: VecDeque<QueuedEvent>,
+    /// True while the dispatcher thread is sending a popped batch.
+    pub in_flight: bool,
 }
 
 pub(crate) fn push_queue(queue: &mut VecDeque<QueuedEvent>, event: QueuedEvent) {
@@ -76,18 +127,26 @@ pub(crate) fn push_queue(queue: &mut VecDeque<QueuedEvent>, event: QueuedEvent) 
     queue.push_back(event);
 }
 
-struct DispatchGuard;
+/// Counting guard: remembers the previous depth and restores it on drop.
+pub(crate) struct DispatchGuard {
+    previous: usize,
+}
 
 impl DispatchGuard {
-    fn enter() -> Self {
-        IN_DISPATCH.with(|cell| cell.set(true));
-        Self
+    pub(crate) fn enter() -> Self {
+        let previous = DISPATCH_DEPTH.with(|cell| {
+            let prev = cell.get();
+            cell.set(prev + 1);
+            prev
+        });
+        Self { previous }
     }
 }
 
 impl Drop for DispatchGuard {
     fn drop(&mut self) {
-        IN_DISPATCH.with(|cell| cell.set(false));
+        let previous = self.previous;
+        DISPATCH_DEPTH.with(|cell| cell.set(previous));
     }
 }
 
@@ -95,15 +154,15 @@ pub(crate) fn dispatch_event(reporter: &Arc<dyn Reporter>, event: &QueuedEvent) 
     let _guard = DispatchGuard::enter();
     match event {
         QueuedEvent::Error {
-            message,
-            ty,
+            chain,
+            backtrace,
             context,
         } => {
-            let error = StoredError {
-                message: message.clone(),
-                ty: ty.clone(),
-            };
+            let error = StoredError::from_chain(chain.clone());
+            set_pending_backtrace(backtrace.clone());
             reporter.capture_error(&error, context);
+            // Clear in case the reporter did not consume the slot.
+            let _ = take_pending_backtrace();
         }
         QueuedEvent::Message {
             level,
@@ -137,5 +196,20 @@ mod tests {
             Some(QueuedEvent::Message { message, .. }) => assert_eq!(message, "5"),
             _ => panic!("expected oldest retained message"),
         }
+    }
+
+    #[test]
+    fn dispatch_guard_restores_previous_depth() {
+        assert!(!in_dispatch());
+        {
+            let _outer = DispatchGuard::enter();
+            assert!(in_dispatch());
+            {
+                let _inner = DispatchGuard::enter();
+                assert!(in_dispatch());
+            }
+            assert!(in_dispatch(), "outer guard still active after inner drop");
+        }
+        assert!(!in_dispatch());
     }
 }
