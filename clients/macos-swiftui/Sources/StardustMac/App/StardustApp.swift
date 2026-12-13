@@ -55,6 +55,11 @@ struct StardustApp: App {
 
     /// Creates the app and its long-lived state.
     init() {
+        // Dual-backend telemetry (HyperDX OTLP / Rustrak via Sentry) from
+        // env config; without endpoint/DSN it is an honest no-op. The
+        // manager is process-global and starts its background probe and
+        // dispatcher tasks here; init never probes synchronously.
+        TelemetryManager.start()
         let environment = AppEnvironment.current
         let preferences = LauncherPreferences()
         _preferences = State(initialValue: preferences)

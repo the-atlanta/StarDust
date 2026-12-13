@@ -63,6 +63,15 @@ packages:
   SwiftProtobuf:
     url: https://github.com/apple/swift-protobuf.git
     from: 1.39.0
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa.git
+    from: 8.0.0
+  OpenTelemetryCore:
+    url: https://github.com/open-telemetry/opentelemetry-swift-core.git
+    from: 2.1.0
+  OpenTelemetryHTTP:
+    url: https://github.com/open-telemetry/opentelemetry-swift.git
+    from: 2.0.0
 
 targets:
   # The backend library: models, gRPC, mock and PCRE2 log search.
@@ -109,6 +118,18 @@ targets:
           - "Resources/Preview Content"
     dependencies:
       - target: StardustClient
+        embed: true
+      - package: Sentry
+        product: Sentry
+        embed: true
+      - package: OpenTelemetryCore
+        product: OpenTelemetryApi
+        embed: true
+      - package: OpenTelemetryCore
+        product: OpenTelemetrySdk
+        embed: true
+      - package: OpenTelemetryHTTP
+        product: OpenTelemetryProtocolExporterHTTP
         embed: true
     settings:
       base:

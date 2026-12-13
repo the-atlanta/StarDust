@@ -24,6 +24,9 @@ let package = Package(
         .package(url: "https://github.com/grpc/grpc-swift-protobuf.git", from: "2.5.0"),
         .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.13.3"),
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.39.0"),
+        .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "8.0.0"),
+        .package(url: "https://github.com/open-telemetry/opentelemetry-swift.git", from: "2.0.0"),
+        .package(url: "https://github.com/open-telemetry/opentelemetry-swift-core.git", from: "2.1.0"),
     ],
     targets: [
         .systemLibrary(name: "CPCRE2", pkgConfig: "libpcre2-8", providers: [.brew(["pcre2"])]),
@@ -40,7 +43,13 @@ let package = Package(
         .testTarget(name: "StardustMacTests", dependencies: ["StardustMac"]),
         .executableTarget(
             name: "StardustMac",
-            dependencies: ["StardustClient"],
+            dependencies: [
+                "StardustClient",
+                .product(name: "Sentry", package: "sentry-cocoa"),
+                .product(name: "OpenTelemetryApi", package: "opentelemetry-swift-core"),
+                .product(name: "OpenTelemetrySdk", package: "opentelemetry-swift-core"),
+                .product(name: "OpenTelemetryProtocolExporterHTTP", package: "opentelemetry-swift"),
+            ],
             path: "Sources/StardustMac",
             exclude: [
                 // Xcode-only bundle files; the .xcstrings catalog is the
