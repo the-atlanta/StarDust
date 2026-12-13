@@ -26,12 +26,16 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
     private readonly ILogger _logger;
     private readonly string _component;
 
+    // MEL scope в OTel 1.21 не попадает в LogRecord.Attributes — тащим свойства
+    // в экспортёр через ambient-словарь (процессор синхронный на том же потоке).
+    private static readonly AsyncLocal<Dictionary<string, object?>?> AmbientScope = new();
+
     public HyperDxReporter(string endpoint, string apiKey, string component)
     {
         _component = component;
         var normalized = NormalizeEndpoint(endpoint);
         if (!Uri.TryCreate(normalized, UriKind.Absolute, out _))
-            throw new ArgumentException($"Invalid HyperDX endpoint: {endpoint}", nameof(endpoint));
+            throw new ArgumentException("Invalid HyperDX endpoint.", nameof(endpoint));
         var processor = new JsonLogProcessor(normalized, apiKey, component);
         _factory = LoggerFactory.Create(builder =>
         {
@@ -47,20 +51,36 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
         _logger = _factory.CreateLogger(component);
     }
 
-    public void CaptureError(Exception exception, string context)
+    public void CaptureError(Exception exception, string context) => CaptureError(exception, context, null);
+
+    /// <summary>Ошибка со стеком, снятым менеджером на call-site (если задан — он выигрывает у MEL).</summary>
+    public void CaptureError(Exception exception, string context, string? stackTraceText)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        using var scope = _logger.BeginScope(ScopeState(context));
-        // MEL-бридж сам добавит exception.type/message/stacktrace из исключения.
-        _logger.LogError(exception, "{Message}", exception.Message);
-        // Плюс дублирующий plain ERROR: сообщение видно и как обычный лог.
-        _logger.LogError("{Message}", exception.Message);
+        var previous = AmbientScope.Value;
+        AmbientScope.Value = ErrorScope(context, stackTraceText);
+        try
+        {
+            using var scope = _logger.BeginScope(ErrorScope(context, stackTraceText));
+            // MEL-бридж сам добавит exception.type/message/stacktrace из исключения.
+            _logger.LogError(exception, "{Message}", exception.Message);
+            // Плюс дублирующий plain ERROR: сообщение видно и как обычный лог.
+            _logger.LogError("{Message}", exception.Message);
+        }
+        finally { AmbientScope.Value = previous; }
     }
 
     public void CaptureMessage(TelemetryLevel level, string target, string message)
     {
-        using var scope = _logger.BeginScope(ScopeState(target));
-        _logger.Log(MapLevel(level), "{Message}", message);
+        // Off → LogLevel.None в MapLevel: MEL такую запись не эмитит вовсе.
+        var previous = AmbientScope.Value;
+        AmbientScope.Value = MessageScope(target);
+        try
+        {
+            using var scope = _logger.BeginScope(MessageScope(target));
+            _logger.Log(MapLevel(level), "{Message}", message);
+        }
+        finally { AmbientScope.Value = previous; }
     }
 
     public void Flush(TimeSpan timeout)
@@ -70,12 +90,29 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
 
     public void Dispose() => _factory.Dispose();
 
-    private Dictionary<string, object?> ScopeState(string targetOrContext) => new()
+    /// <summary>Scope ошибки: target + context + component (+ внутренний stored-стек).</summary>
+    private Dictionary<string, object?> ErrorScope(string context, string? stackTraceText)
     {
-        ["target"] = targetOrContext,
-        ["context"] = targetOrContext,
+        var scope = new Dictionary<string, object?>
+        {
+            ["target"] = context,
+            ["context"] = context,
+            ["component"] = _component,
+        };
+        if (!string.IsNullOrEmpty(stackTraceText))
+            scope[StoredStacktraceKey] = stackTraceText;
+        return scope;
+    }
+
+    /// <summary>Scope сообщения: target + component (без лишнего context).</summary>
+    private Dictionary<string, object?> MessageScope(string target) => new()
+    {
+        ["target"] = target,
         ["component"] = _component,
     };
+
+    /// <summary>Внутренний ключ scope со стеком call-site; в wire превращается в exception.stacktrace.</summary>
+    private const string StoredStacktraceKey = "telemetry.storedStacktrace";
 
     internal static Microsoft.Extensions.Logging.LogLevel MapLevel(TelemetryLevel level) => level switch
     {
@@ -84,6 +121,7 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
         TelemetryLevel.Info => Microsoft.Extensions.Logging.LogLevel.Information,
         TelemetryLevel.Warn => Microsoft.Extensions.Logging.LogLevel.Warning,
         TelemetryLevel.Error => Microsoft.Extensions.Logging.LogLevel.Error,
+        TelemetryLevel.Off => Microsoft.Extensions.Logging.LogLevel.None,
         _ => Microsoft.Extensions.Logging.LogLevel.Information,
     };
 
@@ -106,18 +144,20 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
     private sealed class JsonLogProcessor(string endpoint, string apiKey, string component)
         : BaseProcessor<LogRecord>
     {
-        public override void OnEnd(LogRecord record) => Export(record, endpoint, apiKey, component);
+        public override void OnEnd(LogRecord record) =>
+            Export(record, endpoint, apiKey, component, AmbientScope.Value);
 
         protected override bool OnForceFlush(int timeoutMilliseconds) => true;
 
         protected override bool OnShutdown(int timeoutMilliseconds) => true;
     }
 
-    private static void Export(LogRecord record, string endpoint, string apiKey, string component)
+    private static void Export(LogRecord record, string endpoint, string apiKey, string component,
+        IReadOnlyDictionary<string, object?>? ambientScope)
     {
         try
         {
-            var body = Serialize(record, component);
+            var body = Serialize(record, component, ambientScope);
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
             {
                 Content = new ByteArrayContent(body),
@@ -126,6 +166,8 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
             request.Headers.TryAddWithoutValidation("authorization", apiKey);
             using var cts = new CancellationTokenSource(DefaultTimeout);
             using var response = Http.Send(request, cts.Token);
+            // Не-2xx — тоже дроп без рекуйя (Swift/Rust политика недоступности).
+            _ = response.IsSuccessStatusCode;
         }
         catch
         {
@@ -134,7 +176,8 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
     }
 
     /// <summary>OTLP/JSON <c>ExportLogsServiceRequest</c> для одной записи (как Swift).</summary>
-    internal static byte[] Serialize(LogRecord record, string component)
+    internal static byte[] Serialize(LogRecord record, string component,
+        IReadOnlyDictionary<string, object?>? ambientScope = null)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -155,7 +198,7 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
                             {
                                 ["name"] = record.CategoryName ?? component,
                             },
-                            ["logRecords"] = new object[] { RecordJson(record) },
+                            ["logRecords"] = new object[] { RecordJson(record, ambientScope) },
                         },
                     },
                 },
@@ -164,7 +207,8 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
         return JsonSerializer.SerializeToUtf8Bytes(payload);
     }
 
-    private static Dictionary<string, object?> RecordJson(LogRecord record)
+    private static Dictionary<string, object?> RecordJson(LogRecord record,
+        IReadOnlyDictionary<string, object?>? ambientScope)
     {
         var json = new Dictionary<string, object?>
         {
@@ -176,34 +220,68 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
             {
                 ["stringValue"] = BodyText(record),
             },
-            ["attributes"] = Attributes(RecordAttributes(record)),
+            ["attributes"] = Attributes(RecordAttributes(record, ambientScope)),
         };
         return json;
     }
 
-    private static IEnumerable<KeyValuePair<string, object?>> RecordAttributes(LogRecord record)
+    private static IEnumerable<KeyValuePair<string, object?>> RecordAttributes(LogRecord record,
+        IReadOnlyDictionary<string, object?>? ambientScope)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         var attributes = new List<KeyValuePair<string, object?>>();
+        string? storedStacktrace = null;
         if (record.Attributes is not null)
         {
             foreach (var attribute in record.Attributes)
             {
+                // Внутренний ключ не светим в wire: это exception.stacktrace, см. ниже.
+                if (attribute.Key == StoredStacktraceKey)
+                {
+                    storedStacktrace = attribute.Value as string;
+                    continue;
+                }
                 attributes.Add(attribute);
-                seen.Add(attribute.Key);
             }
         }
-        // Страховка: exception.* должны быть в записи даже если бридж их не положил сам.
+        // Ambient-scope (target/context/component + stored-стек): MEL-бридж их в
+        // Attributes не кладёт, поэтому мёржим сами; существующие ключи не трогаем.
+        if (ambientScope is not null)
+        {
+            foreach (var (key, value) in ambientScope)
+            {
+                if (key == StoredStacktraceKey)
+                {
+                    storedStacktrace = value as string;
+                    continue;
+                }
+                if (attributes.All(a => a.Key != key))
+                    attributes.Add(new(key, value));
+            }
+        }
+        // Страховка: exception.* должны быть в записи даже если бридж их не положил сам;
+        // сохранённый call-site стек (если менеджер передал) выигрывает у MEL-версии.
         if (record.Exception is { } exception)
         {
-            if (seen.Add("exception.type"))
-                attributes.Add(new("exception.type", exception.GetType().FullName ?? exception.GetType().Name));
-            if (seen.Add("exception.message"))
-                attributes.Add(new("exception.message", exception.Message));
-            if (seen.Add("exception.stacktrace"))
-                attributes.Add(new("exception.stacktrace", exception.ToString()));
+            SetAttribute(attributes, "exception.type",
+                exception.GetType().FullName ?? exception.GetType().Name);
+            SetAttribute(attributes, "exception.message", exception.Message);
+            SetAttribute(attributes, "exception.stacktrace",
+                !string.IsNullOrEmpty(storedStacktrace) ? storedStacktrace : exception.ToString(),
+                replaceExisting: !string.IsNullOrEmpty(storedStacktrace));
         }
         return attributes;
+
+        static void SetAttribute(List<KeyValuePair<string, object?>> attributes, string key,
+            object? value, bool replaceExisting = false)
+        {
+            var existing = attributes.FindIndex(a => a.Key == key);
+            if (existing >= 0)
+            {
+                if (replaceExisting) attributes[existing] = new(key, value);
+                return;
+            }
+            attributes.Add(new(key, value));
+        }
     }
 
     private static string BodyText(LogRecord record) =>
@@ -241,19 +319,20 @@ public sealed class HyperDxReporter : ITelemetryReporter, IDisposable
         var utc = timestamp.Kind == DateTimeKind.Local
             ? timestamp.ToUniversalTime()
             : DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
-        // Ticks — сотни наносекунд.
-        return ((utc.Ticks - DateTime.UnixEpoch.Ticks) * 100L).ToString(CultureInfo.InvariantCulture);
+        // Ticks — сотни наносекунд; до-эпошные значения клампим в 0 (Swift guard).
+        var ns = (utc.Ticks - DateTime.UnixEpoch.Ticks) * 100L;
+        return (ns < 0 ? 0L : ns).ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Trace=1 .. Error=17 (Swift/Rust severity mapping).</summary>
-    private static int SeverityNumber(Microsoft.Extensions.Logging.LogLevel level) => level switch
+    /// <summary>Trace=1 .. Critical=21 (OTLP severity numbers; Swift/Rust mapping).</summary>
+    internal static int SeverityNumber(Microsoft.Extensions.Logging.LogLevel level) => level switch
     {
         Microsoft.Extensions.Logging.LogLevel.Trace => 1,
         Microsoft.Extensions.Logging.LogLevel.Debug => 5,
         Microsoft.Extensions.Logging.LogLevel.Information => 9,
         Microsoft.Extensions.Logging.LogLevel.Warning => 13,
         Microsoft.Extensions.Logging.LogLevel.Error => 17,
-        Microsoft.Extensions.Logging.LogLevel.Critical => 17,
+        Microsoft.Extensions.Logging.LogLevel.Critical => 21,
         _ => 9,
     };
 

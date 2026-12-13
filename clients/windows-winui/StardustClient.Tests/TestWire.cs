@@ -88,3 +88,40 @@ internal sealed class TestWire : IDisposable
         try { _loop.Wait(TimeSpan.FromSeconds(2)); } catch { }
     }
 }
+
+/// <summary>Слушатель, который принимает соединения и никогда не отвечает (висит до dispose).</summary>
+internal sealed class HangingListener : IDisposable
+{
+    private readonly HttpListener _listener = new();
+    private readonly List<HttpListenerContext> _held = new();
+    private readonly Task _loop;
+
+    public int Port { get; }
+
+    public HangingListener()
+    {
+        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        Port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+        _listener.Start();
+        _loop = Task.Run(async () =>
+        {
+            while (true)
+            {
+                HttpListenerContext context;
+                try { context = await _listener.GetContextAsync().ConfigureAwait(false); }
+                catch { break; }
+                lock (_held) _held.Add(context);
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        try { _listener.Stop(); } catch { }
+        lock (_held) foreach (var context in _held) try { context.Response.Close(); } catch { }
+        try { _loop.Wait(TimeSpan.FromSeconds(2)); } catch { }
+    }
+}

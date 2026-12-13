@@ -15,10 +15,11 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <!-- Телеметрия: оба репортера живут в библиотеке; App ходит транзитивно. -->
-    <PackageReference Include="OpenTelemetry" Version="1.*" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.*" />
-    <PackageReference Include="Sentry" Version="5.*" />
+    <!-- Телеметрия: оба репортера живут в библиотеке; App ходит транзитивно.
+         Версии зафиксированы по факту restore (obj/project.assets.json);
+         OTLP-экспортер пакет не нужен: JSON-экспортёр свой (HttpJson в .NET нет). -->
+    <PackageReference Include="OpenTelemetry" Version="1.21.0" />
+    <PackageReference Include="Sentry" Version="5.16.3" />
   </ItemGroup>
 
   <ItemGroup>

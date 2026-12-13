@@ -30,7 +30,7 @@ public sealed class RustrakReporter : ITelemetryReporter
     public RustrakReporter(string dsn, string component, TelemetryLevel threshold,
         string environment, Action<string>? warnSink = null)
     {
-        if (!IsValidDsn(dsn)) throw new ArgumentException($"Invalid Rustrak DSN: {dsn}", nameof(dsn));
+        if (!IsValidDsn(dsn)) throw new ArgumentException("Invalid Rustrak DSN.", nameof(dsn));
         Dsn = dsn;
         _component = component;
         _threshold = threshold;
@@ -51,6 +51,7 @@ public sealed class RustrakReporter : ITelemetryReporter
     public static RustrakReporter? TryCreate(string dsn, string component, TelemetryLevel threshold,
         string environment, Action<string>? warnSink = null)
     {
+        if (!IsValidDsn(dsn)) return null;
         try { return new RustrakReporter(dsn, component, threshold, environment, warnSink); }
         catch (ArgumentException) { return null; }
     }
@@ -101,6 +102,11 @@ public sealed class RustrakReporter : ITelemetryReporter
 
     public void Flush(TimeSpan timeout)
     {
+        // Flush до первого capture — no-op: SDK из флаша не инициализируем.
+        lock (StartLock)
+        {
+            if (!_started) return;
+        }
         EnsureStarted();
         SentrySdk.Flush(timeout);
     }
@@ -125,11 +131,16 @@ public sealed class RustrakReporter : ITelemetryReporter
             var guard = SentrySdk.Init(options =>
             {
                 options.Dsn = Dsn;
-                options.Release = $"winui@{version}";
+                options.Release = $"{_component}@{version}";
                 options.Environment = _environment;
                 options.SendDefaultPii = false;
                 options.TracesSampleRate = 0;
                 options.AttachStacktrace = false;
+                // Единственный путь захвата — менеджер/App-обработчики. Автоинтеграции
+                // Sentry отключены, иначе дубли и обход переключений бэкенда.
+                options.DisableAppDomainUnhandledExceptionCapture();
+                options.DisableUnobservedTaskExceptionCapture();
+                options.DisableWinUiUnhandledExceptionIntegration();
                 options.SetBeforeSend((sentryEvent, _) =>
                     PassesThreshold(sentryEvent, threshold) ? sentryEvent : null);
             });
@@ -163,8 +174,9 @@ public sealed class RustrakReporter : ITelemetryReporter
     };
 
     /// <summary>Минимальная форма DSN: <c>scheme://publickey@host/project</c>.</summary>
-    internal static bool IsValidDsn(string dsn)
+    internal static bool IsValidDsn(string? dsn)
     {
+        if (string.IsNullOrWhiteSpace(dsn)) return false;
         if (!Uri.TryCreate(dsn.Trim(), UriKind.Absolute, out var uri)) return false;
         return (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
             && !string.IsNullOrEmpty(uri.UserInfo)

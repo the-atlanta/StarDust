@@ -1,11 +1,7 @@
 namespace Stardust.Client;
 
-/// <summary>
-/// Менеджер телеметрии: владельцы репортеров, ограниченная очередь (cap 256,
-/// drop-oldest), фоновый диспетчер и (в auto) петля проб/перевыбора бэкенда.
-/// <c>capture_*</c> только ставят в очередь — сети на вызывающем потоке нет;
-/// ошибки проходят порог всегда, сообщения фильтруются порогом (Swift/Rust).
-/// </summary>
+/// <summary>Менеджер: очередь cap 256 drop-oldest, фоновый диспетчер и петля проб (auto).
+/// <c>capture_*</c> только enqueue; ошибки проходят порог всегда, сообщения — по порогу.</summary>
 public sealed class TelemetryManager : IDisposable
 {
     public const int QueueCapacity = 256;
@@ -33,13 +29,24 @@ public sealed class TelemetryManager : IDisposable
     private ActiveBackend _current;
     private bool _inFlight;
     private bool _loopsStarted;
+    private int _disposedFlag;
+    private Task? _dispatcherTask;
+    private Task? _probeTask;
+
+    // Реентерабельность: репортер, зовущий capture_* с диспетчерского потока, не должен
+    // вкладываться сам в себя (очередь и так асинхронна — вложенное просто дропаем).
+    [ThreadStatic]
+    private static int _dispatchDepth;
 
     public TelemetryConfig Config { get; }
     public string Component { get; }
 
-    /// <summary>Продакшн-конструктор: репортеры строятся из конфига, петли стартуют сразу.</summary>
-    public TelemetryManager(TelemetryConfig config, string component = "winui")
-        : this(config, component, null, null, null, null, null, startLoops: true, buildDefaultReporters: true) { }
+    private bool Disposed => Volatile.Read(ref _disposedFlag) == 1;
+
+    /// <summary>Продакшн-ctor: репортеры из конфига, петли сразу. <paramref name="logSink"/> —
+    /// строки переключений (GUI даёт файловый); без синка — консоль.</summary>
+    public TelemetryManager(TelemetryConfig config, string component = "winui", Action<string>? logSink = null)
+        : this(config, component, null, null, null, null, logSink, startLoops: true, buildDefaultReporters: true) { }
 
     // Тестовый шов: инжекция репортеров/проб/синка и отложенный старт петель.
     internal TelemetryManager(TelemetryConfig config, string component,
@@ -77,19 +84,21 @@ public sealed class TelemetryManager : IDisposable
 
     internal void StartBackgroundLoops()
     {
+        if (Disposed) return;
         lock (_lock)
         {
             if (_loopsStarted) return;
             _loopsStarted = true;
         }
         if (Config.Backend == TelemetryBackend.Off) return;
-        _ = Task.Run(DispatcherLoopAsync);
-        if (Config.Backend == TelemetryBackend.Auto) _ = Task.Run(ProbeLoopAsync);
+        _dispatcherTask = Task.Run(DispatcherLoopAsync);
+        if (Config.Backend == TelemetryBackend.Auto) _probeTask = Task.Run(ProbeLoopAsync);
     }
 
     public void CaptureError(Exception exception, string context)
     {
         ArgumentNullException.ThrowIfNull(exception);
+        if (Disposed || _dispatchDepth > 0) return;
         if (Config.Backend == TelemetryBackend.Off) return;
         // Стек снимается здесь, на call-site: диспетчер увидит его позже.
         var stack = TelemetryErrorText.TruncateLineBoundary(
@@ -99,6 +108,9 @@ public sealed class TelemetryManager : IDisposable
 
     public void CaptureMessage(TelemetryLevel level, string target, string message)
     {
+        if (Disposed || _dispatchDepth > 0) return;
+        // Порог Off глушит все сообщения явно; ошибки Off всё равно не трогает (см. выше).
+        if (level == TelemetryLevel.Off || Config.LogThreshold == TelemetryLevel.Off) return;
         if (level < Config.LogThreshold) return;
         Submit(new CapturedEvent { Level = level, Target = target, Message = message });
     }
@@ -106,6 +118,9 @@ public sealed class TelemetryManager : IDisposable
     /// <summary>Ждёт опустошения очереди (до timeout), затем флашит текущий репортер.</summary>
     public void Flush(TimeSpan timeout)
     {
+        if (Disposed) return;
+        // С диспетчерского потока ждать себя же бессмысленно (дедлок до таймаута).
+        if (_dispatchDepth > 0) return;
         var deadline = DateTime.UtcNow + timeout;
         while (!IsDrained && DateTime.UtcNow < deadline) Thread.Sleep(5);
         var reporter = ReporterForCurrent();
@@ -114,17 +129,35 @@ public sealed class TelemetryManager : IDisposable
         if (remaining > TimeSpan.Zero) reporter.Flush(remaining);
     }
 
+    /// <summary>Идемпотентен: флаг → cancel → join петель (≤2с) → репортеры → примитивы.
+    /// После Dispose capture_* — no-op.</summary>
     public void Dispose()
     {
-        _cts.Cancel();
+        if (Interlocked.Exchange(ref _disposedFlag, 1) == 1) return;
+        try { _cts.Cancel(); } catch { }
+        var tasks = new[] { _dispatcherTask, _probeTask }
+            .Where(task => task is not null).Cast<Task>().ToArray();
+        if (tasks.Length > 0)
+        {
+            try { Task.WhenAll(tasks).Wait(TimeSpan.FromSeconds(2)); } catch { }
+        }
         (_hyperdxReporter as IDisposable)?.Dispose();
         (_rustrakReporter as IDisposable)?.Dispose();
+        _signal.Dispose();
+        _cts.Dispose();
     }
 
     private bool IsDrained { get { lock (_lock) return _queue.Count == 0 && !_inFlight; } }
 
+    /// <summary>Синк переключений: бросок синка не должен ронять петлю проб.</summary>
+    private void SinkLog(string line)
+    {
+        try { _log(line); } catch { }
+    }
+
     private void Submit(CapturedEvent captured)
     {
+        if (Disposed || _dispatchDepth > 0) return;
         if (Config.Backend == TelemetryBackend.Off) return;
         lock (_lock)
         {
@@ -166,13 +199,16 @@ public sealed class TelemetryManager : IDisposable
                 captured = _queue.Dequeue();
                 _inFlight = true;
             }
+            _dispatchDepth++;
             try
             {
                 if (captured.IsError)
                 {
-                    // Rustrak получает call-site стек явно; остальные — только исключение.
+                    // Оба репортера получают call-site стек явно, когда умеют его принять.
                     if (reporter is RustrakReporter rustrak)
                         rustrak.CaptureError(captured.Exception!, captured.Context, captured.StackTraceText);
+                    else if (reporter is HyperDxReporter hyperdx)
+                        hyperdx.CaptureError(captured.Exception!, captured.Context, captured.StackTraceText);
                     else
                         reporter.CaptureError(captured.Exception!, captured.Context);
                 }
@@ -183,9 +219,13 @@ public sealed class TelemetryManager : IDisposable
             }
             catch (Exception ex)
             {
-                try { _log($"telemetry: reporter capture failed ({ex.GetType().Name})"); } catch { }
+                SinkLog($"telemetry: reporter capture failed ({ex.GetType().Name})");
             }
-            finally { lock (_lock) _inFlight = false; }
+            finally
+            {
+                _dispatchDepth--;
+                lock (_lock) _inFlight = false;
+            }
         }
     }
 
@@ -236,13 +276,12 @@ public sealed class TelemetryManager : IDisposable
                 switched = _current != next;
                 if (switched) _current = next;
             }
+            // Сигнал диспетчеру — до лога: бросающий синк не должен пропускать доставку.
+            if (switched) SignalDispatcher();
             if (firstNoopWarning)
-                _log("telemetry: backend -> noop (hyperdx and rustrak unavailable, queueing events)");
+                SinkLog("telemetry: backend -> noop (hyperdx and rustrak unavailable, queueing events)");
             if (switched)
-            {
-                _log($"telemetry: backend -> {TelemetrySelector.Name(next)}");
-                SignalDispatcher();
-            }
+                SinkLog($"telemetry: backend -> {TelemetrySelector.Name(next)}");
             firstProbe = false;
             try { await Task.Delay(TelemetryConfig.ClampedRecheckInterval(Config.RecheckInterval), token).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
@@ -277,12 +316,12 @@ public static class Telemetry
     private static readonly object StartLock = new();
     private static TelemetryManager? _current;
 
-    /// <summary>Старт менеджера; второй вызов возвращает существующий экземпляр.</summary>
-    public static TelemetryManager Start(TelemetryConfig? config = null, string component = "winui")
+    /// <summary>Старт менеджера (второй вызов — существующий). GUI передаёт файловый <paramref name="logSink"/>.</summary>
+    public static TelemetryManager Start(TelemetryConfig? config = null, string component = "winui", Action<string>? logSink = null)
     {
         lock (StartLock)
         {
-            _current ??= new TelemetryManager(config ?? TelemetryConfig.FromEnvironment(), component);
+            _current ??= new TelemetryManager(config ?? TelemetryConfig.FromEnvironment(), component, logSink);
             return _current;
         }
     }

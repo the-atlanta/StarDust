@@ -107,21 +107,25 @@ public sealed class TelemetryConfig
         };
     }
 
-    /// <summary>Compiled tier: AssemblyMetadata этой сборки по ключам MSBuild-пропов.</summary>
-    internal static string? CompiledValue(string envName)
+    /// <summary>Env-имя → ключ AssemblyMetadata в compiled tier (null — ключа нет).</summary>
+    internal static readonly Dictionary<string, string?> CompiledMetadataKeys = new()
     {
-        var key = envName switch
-        {
-            "STARDUST_TELEMETRY_BACKEND" => "TelemetryBackend",
-            "STARDUST_HYPERDX_ENDPOINT" => "TelemetryHyperDxEndpoint",
-            "STARDUST_HYPERDX_API_KEY" => "TelemetryHyperDxApiKey",
-            "STARDUST_RUSTRAK_DSN" or "STARDUST_SENTRY_DSN" => "SentryDsn",
-            "STARDUST_TELEMETRY_LEVEL" => "SentryLevel",
-            "STARDUST_SENTRY_ENVIRONMENT" => "SentryEnvironment",
-            _ => null,
-        };
-        return key is null ? null : AssemblyMetadataValue(key);
-    }
+        ["STARDUST_TELEMETRY_BACKEND"] = "TelemetryBackend",
+        ["STARDUST_HYPERDX_ENDPOINT"] = "TelemetryHyperDxEndpoint",
+        ["STARDUST_HYPERDX_API_KEY"] = "TelemetryHyperDxApiKey",
+        ["STARDUST_RUSTRAK_DSN"] = "SentryDsn",
+        ["STARDUST_SENTRY_DSN"] = "SentryDsn",
+        ["STARDUST_TELEMETRY_HEALTHCHECK_TIMEOUT_MS"] = null,
+        ["STARDUST_TELEMETRY_RECHECK_INTERVAL_S"] = null,
+        ["STARDUST_TELEMETRY_LEVEL"] = "SentryLevel",
+        ["STARDUST_SENTRY_ENVIRONMENT"] = "SentryEnvironment",
+    };
+
+    /// <summary>Compiled tier: AssemblyMetadata этой сборки по ключам MSBuild-пропов.</summary>
+    internal static string? CompiledValue(string envName) =>
+        CompiledMetadataKeys.TryGetValue(envName, out var key) && key is not null
+            ? AssemblyMetadataValue(key)
+            : null;
 
     internal static string? AssemblyMetadataValue(string key) =>
         typeof(TelemetryConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -170,7 +174,7 @@ public sealed class TelemetryConfig
         try { return make(); } catch (OverflowException) { return null; }
     }
 
-    /// <summary>Секретно-безопасный вид: только факт наличия ключей/DSN.</summary>
+    /// <summary>Секретно-безопасный вид: только факт наличия endpoint/ключей/DSN.</summary>
     public override string ToString() =>
         $"TelemetryConfig(backend={Backend.ToString().ToLowerInvariant()}, " +
         $"hyperdx_endpoint={(HyperDxEndpoint is null ? "<unset>" : "<set>")}, " +

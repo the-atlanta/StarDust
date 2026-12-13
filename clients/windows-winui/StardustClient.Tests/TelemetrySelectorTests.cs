@@ -52,4 +52,17 @@ public sealed class TelemetrySelectorTests
     public void OffModeIsNoop() =>
         Assert.Equal(ActiveBackend.Noop,
             TelemetrySelector.NextBackend(TelemetryBackend.Off, ActiveBackend.HyperDx, true, true));
+
+    [Fact]
+    public void NeedsSwitchReflectsNextBackend()
+    {
+        Assert.True(TelemetrySelector.NeedsSwitch(TelemetryBackend.Auto, ActiveBackend.Noop, true, true));
+        Assert.False(TelemetrySelector.NeedsSwitch(TelemetryBackend.Auto, ActiveBackend.HyperDx, true, true));
+        Assert.True(TelemetrySelector.NeedsSwitch(TelemetryBackend.Auto, ActiveBackend.HyperDx, false, false));
+        Assert.False(TelemetrySelector.NeedsSwitch(TelemetryBackend.Auto, ActiveBackend.Rustrak, false, true));
+        Assert.False(TelemetrySelector.NeedsSwitch(TelemetryBackend.Off, ActiveBackend.Noop, true, true));
+        Assert.True(TelemetrySelector.NeedsSwitch(TelemetryBackend.Off, ActiveBackend.HyperDx, true, true));
+        Assert.False(TelemetrySelector.NeedsSwitch(TelemetryBackend.HyperDx, ActiveBackend.HyperDx, false, false));
+        Assert.True(TelemetrySelector.NeedsSwitch(TelemetryBackend.Rustrak, ActiveBackend.Noop, true, true));
+    }
 }
