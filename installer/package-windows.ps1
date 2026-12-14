@@ -21,11 +21,11 @@ if (-not $env:STARDUST_HYPERDX_API_KEY) {
   Write-Warning "STARDUST_HYPERDX_API_KEY не задан: HDX-телеметрия в пакете будет выключена"
 }
 
-Write-Host "== 1/5 сборка ядра и GPUI =="
+Write-Host "== 1/6 сборка ядра и GPUI =="
 cargo build --release -p stardust-core -p stardust-gpui
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
-Write-Host "== 2/5 сборка WinUI =="
+Write-Host "== 2/6 сборка WinUI =="
 # Телеметрия WinUI запекается MSBuild-пропами из env вызывающего (в git ключей нет);
 # каждый проп добавляем только когда его env непуст.
 $dotnetArgs = @("build", "clients\windows-winui\Stardust.sln", "-c", "Release", "-p:Platform=x64")
@@ -38,7 +38,7 @@ if ($env:STARDUST_TELEMETRY_BACKEND) { $dotnetArgs += "/p:TelemetryBackend=$env:
 dotnet @dotnetArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
 
-Write-Host "== 3/5 пакеты компонентов =="
+Write-Host "== 3/6 пакеты компонентов =="
 $www = Join-Path $Out "www"
 $stable = Join-Path $www "stable"
 Remove-Item $www -Recurse -Force -ErrorAction SilentlyContinue
@@ -66,16 +66,17 @@ New-Item -ItemType Directory $stageGpui -Force | Out-Null
 Copy-Item "target\release\stardust-gpui.exe" $stageGpui -Force
 $hashes.gpui = Zip-Hash $stageGpui (Join-Path $stable "gpui.zip")
 
-Write-Host "== 4/5 мигратор внутрь установщика =="
+Write-Host "== 4/6 мигратор внутрь установщика =="
 cargo build --release -p stardust-installer --bin stardust-migrate
 if ($LASTEXITCODE -ne 0) { throw "migrator build failed" }
 New-Item -ItemType Directory "installer\assets" -Force | Out-Null
 Copy-Item "target\release\stardust-migrate.exe" "installer\assets\stardust-migrate.exe" -Force
 cargo build --release -p stardust-installer --bin stardust-installer
 if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
-Copy-Item "target\release\stardust-installer.exe" (Join-Path $www "StarDust-Setup.exe") -Force
+# StarDust-Setup.exe теперь собирает стадия 6 (шелл архива с payload внутри);
+# прямая копия установщика как setup больше не нужна.
 
-Write-Host "== 5/5 подпись манифестов компонентов =="
+Write-Host "== 5/6 подпись манифестов компонентов =="
 cargo build --release -p stardust-installer --bin sign-manifest
 if ($LASTEXITCODE -ne 0) { throw "signer build failed" }
 if (-not $env:STARDUST_SIGNING_SEED_HEX) {
@@ -110,6 +111,34 @@ foreach ($comp in @("core", "winui", "gpui")) {
   if (-not (Test-Path $dest) -or (Get-Item $dest).Length -eq 0) { throw "манифест $comp не записан" }
   Remove-Item $unsigned
 }
+
+Write-Host "== 6/6 payload и оболочка Setup =="
+cargo build --release -p stardust-fs --bin pack-archive
+if ($LASTEXITCODE -ne 0) { throw "pack-archive build failed" }
+# GUI ещё не собирался стадиями выше — он нужен в payload модулем.
+cargo build --release -p stardust-installer --bin stardust-gui
+if ($LASTEXITCODE -ne 0) { throw "gui build failed" }
+$payload = Join-Path $Out "payload"
+Remove-Item $payload -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory (Join-Path $payload "modules") -Force | Out-Null
+New-Item -ItemType Directory (Join-Path $payload "components") -Force | Out-Null
+# Один файл установщика под двумя именами: SDAR дедупит по sha256 (один blob).
+Copy-Item "target\release\stardust-installer.exe" (Join-Path $payload "modules\stardust-installer.exe") -Force
+Copy-Item "target\release\stardust-installer.exe" (Join-Path $payload "modules\stardust-updater.exe") -Force
+Copy-Item "target\release\stardust-gui.exe" (Join-Path $payload "modules\stardust-gui.exe") -Force
+Copy-Item "target\release\stardust-migrate.exe" (Join-Path $payload "modules\stardust-migrate.exe") -Force
+Copy-Item (Join-Path $stable "*") (Join-Path $payload "components") -Force
+New-Item -ItemType Directory "tools" -Force | Out-Null
+$packer = Join-Path $root "target\release\pack-archive.exe"
+& $packer pack $payload "tools\payload.sdar"
+if ($LASTEXITCODE -ne 0) { throw "pack-archive pack failed" }
+Copy-Item "tools\payload.sdar" "installer\assets\payload.sdar" -Force
+cargo build --release -p stardust-installer --bin stardust-archive
+if ($LASTEXITCODE -ne 0) { throw "archive shell build failed" }
+Copy-Item "target\release\stardust-archive.exe" (Join-Path $www "StarDust-Setup.exe") -Force
+$setupSize = (Get-Item (Join-Path $www "StarDust-Setup.exe")).Length
+Write-Host "StarDust-Setup.exe (архив с payload): $setupSize байт"
+if ($setupSize -gt 80MB) { throw "StarDust-Setup.exe превышает 80 МБ ($setupSize байт)" }
 
 Write-Host ""
 Write-Host "Готово. Залить в R2:"
