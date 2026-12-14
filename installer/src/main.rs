@@ -17,6 +17,9 @@ use stardust_installer::install::{
 use stardust_installer::launch::{
     create_shortcuts, default_install_dir, launch, resolve_gui_exe,
 };
+use stardust_installer::progress::{
+    spawn_stdin_cancel_reader, CancelToken, CliSink, NdjsonSink, ProgressEvent, ProgressSink,
+};
 use stardust_installer::updater::{ensure_component, fetch_manifest, COMPONENTS};
 use stardust_installer::{InstallError, Result, DEFAULT_CHANNEL_URL};
 
@@ -36,6 +39,7 @@ struct Opts {
     rollback: bool,
     force_install: bool,
     gpui: bool,
+    console: bool,
 }
 
 fn parse_args(args: &[String]) -> std::result::Result<Opts, String> {
@@ -60,10 +64,60 @@ fn parse_args(args: &[String]) -> std::result::Result<Opts, String> {
             "--install" => { opts.force_install = true; i += 1; }
             "--gpui" => { opts.gpui = true; i += 1; }
             "--winui" => { opts.gpui = false; i += 1; }
+            "--console" => { opts.console = true; i += 1; }
             other => return Err(format!("неизвестный аргумент: {other}")),
         }
     }
     Ok(opts)
+}
+
+/// Контекст запуска из env: pipe-режим (события NDJSON в stdout, команды
+/// отмены в stdin), офлайн-сид и пути модулей из staging архива.
+/// `--console` отключает pipe даже при `STARDUST_PIPE_PROTOCOL=1`.
+struct PipeCtx {
+    pipe: bool,
+    sink: Box<dyn ProgressSink>,
+    cancel: CancelToken,
+    channel_url: Option<String>,
+    components_dir: Option<PathBuf>,
+    migrator_path: Option<PathBuf>,
+}
+
+impl PipeCtx {
+    fn from_env(console: bool) -> Self {
+        let pipe = !console
+            && matches!(std::env::var("STARDUST_PIPE_PROTOCOL").as_deref(), Ok("1"));
+        let env_nonempty = |name: &str| {
+            std::env::var(name)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        };
+        let cancel = CancelToken::new();
+        if pipe {
+            spawn_stdin_cancel_reader(std::io::stdin(), cancel.clone());
+        }
+        Self {
+            pipe,
+            sink: if pipe {
+                Box::new(NdjsonSink::new())
+            } else {
+                Box::new(CliSink)
+            },
+            cancel,
+            channel_url: env_nonempty("STARDUST_CHANNEL_URL"),
+            components_dir: env_nonempty("STARDUST_COMPONENTS_DIR").map(PathBuf::from),
+            migrator_path: env_nonempty("STARDUST_MIGRATOR_PATH").map(PathBuf::from),
+        }
+    }
+
+    fn check_cancelled(&self) -> Result<()> {
+        if self.cancel.is_cancelled() {
+            Err(InstallError::new("installer.cancelled", "cancelled"))
+        } else {
+            Ok(())
+        }
+    }
 }
 
 fn main() {
@@ -96,24 +150,45 @@ fn real_main() -> i32 {
         || argv0_name.contains("setup")
         || argv0_name.contains("installer");
     let root = opts.dir.clone().unwrap_or_else(default_install_dir);
-    if let Err(err) = run(&root, &opts, install_mode) {
+    let ctx = PipeCtx::from_env(opts.console);
+    if let Err(err) = run(&root, &opts, install_mode, &ctx) {
         stardust_telemetry::capture_error(&err, "installer run");
-        eprintln!("Ошибка: {err}");
-        eprintln!("Старый лаунчер не тронут. Можно вернуться в него и написать в поддержку.");
+        if err.code == "installer.cancelled" {
+            if ctx.pipe {
+                ctx.sink.on_event(&ProgressEvent::Failed {
+                    name: None,
+                    message: "cancelled".to_string(),
+                });
+            }
+            return 2;
+        }
+        if ctx.pipe {
+            ctx.sink.on_event(&ProgressEvent::Failed {
+                name: None,
+                message: err.to_string(),
+            });
+        } else {
+            eprintln!("Ошибка: {err}");
+            eprintln!("Старый лаунчер не тронут. Можно вернуться в него и написать в поддержку.");
+        }
         return 1;
     }
     0
 }
 
-fn run(root: &Path, opts: &Opts, install_mode: bool) -> Result<()> {
+fn run(root: &Path, opts: &Opts, install_mode: bool, ctx: &PipeCtx) -> Result<()> {
     std::fs::create_dir_all(root)
         .map_err(|e| InstallError::new("installer.fs", format!("каталог установки: {e}")))?;
     let mut migrator = None;
     if install_mode {
         migrator = install_self(root, opts)?;
     }
+    // Канал: явный --channel-url важнее всего, затем env-override
+    // STARDUST_CHANNEL_URL, затем config.json и дефолт.
     let channel = if opts.channel_explicit {
         opts.channel.clone()
+    } else if let Some(channel_url) = &ctx.channel_url {
+        channel_url.clone()
     } else {
         read_config_channel(root).unwrap_or_else(|| opts.channel.clone())
     };
@@ -122,36 +197,63 @@ fn run(root: &Path, opts: &Opts, install_mode: bool) -> Result<()> {
 
     if opts.rollback {
         let done = rollback_components(root)?;
-        println!(
-            "{}",
-            if done { "Откат выполнен" } else { "Откатывать некуда" }
-        );
+        let text = if done { "Откат выполнен" } else { "Откатывать некуда" };
+        if ctx.pipe {
+            eprintln!("{text}");
+        } else {
+            println!("{text}");
+        }
         if opts.no_launch {
             return Ok(());
         }
-        return launch(root, &load_state(root)?, client_of(opts), false);
+        return launch(root, &load_state(root)?, client_of(opts), false, ctx.pipe);
     }
     if opts.check {
         for comp in COMPONENTS {
             let dto = fetch_manifest(&channel, comp)?;
-            match (&dto, state.get(comp)) {
-                (Some(dto), installed) => println!(
+            let line = match (&dto, state.get(comp)) {
+                (Some(dto), installed) => format!(
                     "{comp}: установлена {:?}, доступна {}",
                     installed, dto.version
                 ),
-                (None, installed) => println!("{comp}: канал недоступен, установлена {:?}", installed),
+                (None, installed) => format!("{comp}: канал недоступен, установлена {:?}", installed),
+            };
+            if ctx.pipe {
+                eprintln!("{line}");
+            } else {
+                println!("{line}");
             }
         }
         return Ok(());
     }
 
+    let state_before = state.clone();
     for comp in COMPONENTS {
         let override_url = if comp == "winui" { opts.manifest_override.as_deref() } else { None };
-        ensure_component(root, &channel, comp, state.get(comp), override_url)?;
+        ensure_component(
+            root,
+            &channel,
+            comp,
+            state_before.get(comp),
+            override_url,
+            ctx.sink.as_ref(),
+            &ctx.cancel,
+            ctx.components_dir.as_deref(),
+        )?;
     }
+    ctx.check_cancelled()?;
     state = load_state(root)?;
-    migration_step(root, opts, migrator);
-    launch(root, &state, client_of(opts), opts.no_launch)
+    let all_present = COMPONENTS.iter().all(|comp| state.get(comp).is_some());
+    let any_change =
+        COMPONENTS.iter().any(|comp| state.get(comp) != state_before.get(comp));
+    if all_present && !any_change {
+        ctx.sink.on_event(&ProgressEvent::UpToDate);
+    }
+    migration_step(root, opts, migrator, ctx);
+    ctx.check_cancelled()?;
+    launch(root, &state, client_of(opts), opts.no_launch, ctx.pipe)?;
+    ctx.sink.on_event(&ProgressEvent::Done);
+    Ok(())
 }
 
 fn client_of(opts: &Opts) -> &'static str {
@@ -180,11 +282,26 @@ fn install_self(root: &Path, opts: &Opts) -> Result<Option<PathBuf>> {
         std::fs::write(&config, body.to_string())
             .map_err(|e| InstallError::new("installer.fs", format!("конфиг: {e}")))?;
     }
-    match resolve_gui_exe(&exe) {
+    match copy_gui_module(root, &exe) {
         Some(gui_exe) => create_shortcuts(root, &gui_exe),
         None => eprintln!("GUI-модуль не найден рядом с апдейтером — ярлыки рабочего стола пропущены"),
     }
     Ok(migrator)
+}
+
+/// Скопировать GUI-модуль (`STARDUST_GUI_MODULE` или соседний `stardust-gui`)
+/// в корень рядом с апдейтером; ярлыки ведут на постоянную копию. Без
+/// модуля — `None` (ярлыки пропускаются прежним сообщением).
+fn copy_gui_module(root: &Path, exe: &Path) -> Option<PathBuf> {
+    let src = resolve_gui_exe(exe)?;
+    let dest = root.join(src.file_name()?);
+    if same_file(&src, &dest) {
+        return Some(dest);
+    }
+    match std::fs::copy(&src, &dest) {
+        Ok(_) => Some(dest),
+        Err(_) => Some(src),
+    }
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -215,7 +332,7 @@ fn extract_migrator(root: &Path) -> Option<PathBuf> {
 /// Миграция по маркеру: старый вход есть, миграции ещё не было — запустить
 /// отдельный `stardust-migrate`. Ошибка не валит запуск (ядро само
 /// переносит вход при старте).
-fn migration_step(root: &Path, opts: &Opts, migrator: Option<PathBuf>) {
+fn migration_step(root: &Path, opts: &Opts, migrator: Option<PathBuf>, ctx: &PipeCtx) {
     if opts.no_migrate {
         return;
     }
@@ -232,18 +349,27 @@ fn migration_step(root: &Path, opts: &Opts, migrator: Option<PathBuf>) {
         let _ = write_marker(root, "no-legacy");
         return;
     }
-    let migrator = match migrator.or_else(|| extract_migrator(root)) {
+    // Путь мигратора из staging архива важнее вшитого.
+    let migrator = match ctx
+        .migrator_path
+        .clone()
+        .or_else(|| migrator.or_else(|| extract_migrator(root)))
+    {
         Some(path) => path,
         None => {
-            println!("Мигратор не вшит в эту сборку — вход перенесёт ядро при старте.");
+            if !ctx.pipe {
+                println!("Мигратор не вшит в эту сборку — вход перенесёт ядро при старте.");
+            }
             return;
         }
     };
-    println!("Миграция старого входа…");
+    ctx.sink.on_event(&ProgressEvent::Migrating);
     match Command::new(&migrator).status() {
         Ok(status) if status.success() => {
             let _ = write_marker(root, "ok");
-            println!("Миграция выполнена.");
+            if !ctx.pipe {
+                println!("Миграция выполнена.");
+            }
         }
         Ok(status) => eprintln!("Мигратор завершился с кодом {status} — продолжим без него."),
         Err(err) => eprintln!("Мигратор не запустился: {err} (продолжаем без него)"),

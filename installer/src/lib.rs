@@ -7,6 +7,7 @@
 pub mod install;
 pub mod launch;
 pub mod manifest;
+pub mod progress;
 pub mod state;
 pub mod updater;
 

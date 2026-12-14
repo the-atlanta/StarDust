@@ -9,7 +9,13 @@ use crate::install::{component_dir, InstallState};
 use crate::updater::{ensure_core_by_winui, start_core};
 use crate::{InstallError, Result};
 
-pub fn launch(root: &Path, state: &InstallState, client: &str, no_launch: bool) -> Result<()> {
+pub fn launch(
+    root: &Path,
+    state: &InstallState,
+    client: &str,
+    no_launch: bool,
+    pipe: bool,
+) -> Result<()> {
     let Some(version) = state.get(client) else {
         return Err(InstallError::new(
             "installer.missing_component",
@@ -23,7 +29,9 @@ pub fn launch(root: &Path, state: &InstallState, client: &str, no_launch: bool) 
         eprintln!("Внимание: {err} — запускаем GPUI без ядра, он покажет свой экран");
     }
     if no_launch {
-        println!("{client} {} готов к запуску", version);
+        if !pipe {
+            println!("{client} {} готов к запуску", version);
+        }
         return Ok(());
     }
     let exe_name = if client == "gpui" { "stardust-gpui.exe" } else { "StardustApp.exe" };
@@ -34,7 +42,9 @@ pub fn launch(root: &Path, state: &InstallState, client: &str, no_launch: bool) 
             format!("в пакете нет {exe_name}"),
         ));
     }
-    println!("Запускаем StarDust…");
+    if !pipe {
+        println!("Запускаем StarDust…");
+    }
     Command::new(&exe)
         .current_dir(&dir)
         .spawn()
