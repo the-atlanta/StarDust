@@ -8,7 +8,7 @@
 //! внутри установщика не лежат; мигатор вшит и достаётся при установке.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use stardust_core::paths::DataPaths;
 use stardust_installer::install::{
@@ -364,7 +364,13 @@ fn migration_step(root: &Path, opts: &Opts, migrator: Option<PathBuf>, ctx: &Pip
         }
     };
     ctx.sink.on_event(&ProgressEvent::Migrating);
-    match Command::new(&migrator).status() {
+    // В pipe-режиме stdout мигратора отрезаем: мигатор печатает обычный
+    // текст, а stdout установщика — чистый NDJSON. В консоли — как раньше.
+    let mut migrator_cmd = Command::new(&migrator);
+    if ctx.pipe {
+        migrator_cmd.stdout(Stdio::null());
+    }
+    match migrator_cmd.status() {
         Ok(status) if status.success() => {
             let _ = write_marker(root, "ok");
             if !ctx.pipe {

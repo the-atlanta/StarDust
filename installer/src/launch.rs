@@ -1,7 +1,7 @@
 //! Запуск актуальной версии: ядро рядом с WinUI, ядро для GPUI, ярлыки.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use stardust_os::{PlatformServices, RealPlatform};
 
@@ -45,8 +45,14 @@ pub fn launch(
     if !pipe {
         println!("Запускаем StarDust…");
     }
-    Command::new(&exe)
-        .current_dir(&dir)
+    // В pipe-режиме stdout клиента отрезаем от NDJSON-потока установщика;
+    // в консоли клиент наследует stdout, как раньше.
+    let mut client_cmd = Command::new(&exe);
+    client_cmd.current_dir(&dir);
+    if pipe {
+        client_cmd.stdout(Stdio::null());
+    }
+    client_cmd
         .spawn()
         .map_err(|e| InstallError::new("installer.launch", format!("запуск: {e}")))?;
     Ok(())

@@ -18,10 +18,11 @@ pub enum InstallSource {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum ProgressEvent {
-    ComponentStarted { name: String },
+    ComponentStarted { name: String, version: String },
     Downloading { name: String, downloaded: u64, total: u64 },
     Verifying { name: String },
     Installed { name: String, version: String, source: InstallSource },
+    AlreadyCurrent { name: String, version: String },
     UpToDate,
     Migrating,
     Done,
@@ -39,11 +40,14 @@ pub struct CliSink;
 impl ProgressSink for CliSink {
     fn on_event(&self, e: &ProgressEvent) {
         match e {
-            ProgressEvent::ComponentStarted { name } => {
-                println!("{name}: скачиваем версию…");
+            ProgressEvent::ComponentStarted { name, version } => {
+                println!("{name}: скачиваем версию {version}…");
             }
             ProgressEvent::Installed { name, version, .. } => {
                 println!("{name}: установлена версия {version}");
+            }
+            ProgressEvent::AlreadyCurrent { name, version } => {
+                println!("{name}: уже актуальная версия {version}");
             }
             ProgressEvent::Migrating => {
                 println!("Миграция старого входа…");
@@ -156,8 +160,11 @@ mod tests {
     fn golden_ndjson_for_each_event() {
         let cases: Vec<(ProgressEvent, &str)> = vec![
             (
-                ProgressEvent::ComponentStarted { name: "core".to_string() },
-                r#"{"t":"component_started","name":"core"}"#,
+                ProgressEvent::ComponentStarted {
+                    name: "core".to_string(),
+                    version: "0.2.0".to_string(),
+                },
+                r#"{"t":"component_started","name":"core","version":"0.2.0"}"#,
             ),
             (
                 ProgressEvent::Downloading {
@@ -186,6 +193,13 @@ mod tests {
                     source: InstallSource::Remote,
                 },
                 r#"{"t":"installed","name":"core","version":"0.2.0","source":"remote"}"#,
+            ),
+            (
+                ProgressEvent::AlreadyCurrent {
+                    name: "winui".to_string(),
+                    version: "0.2.0".to_string(),
+                },
+                r#"{"t":"already_current","name":"winui","version":"0.2.0"}"#,
             ),
             (ProgressEvent::UpToDate, r#"{"t":"up_to_date"}"#),
             (ProgressEvent::Migrating, r#"{"t":"migrating"}"#),

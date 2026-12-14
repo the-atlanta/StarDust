@@ -118,7 +118,10 @@ fn try_embedded_seed(
         let package = std::fs::read(&zip_path).map_err(|e| {
             InstallError::new("installer.fs", format!("локальный пакет {component}: {e}"))
         })?;
-        sink.on_event(&ProgressEvent::ComponentStarted { name: component.to_string() });
+        sink.on_event(&ProgressEvent::ComponentStarted {
+            name: component.to_string(),
+            version: dto.version.clone(),
+        });
         sink.on_event(&ProgressEvent::Downloading {
             name: component.to_string(),
             downloaded: package.len() as u64,
@@ -185,6 +188,10 @@ pub fn ensure_component(
         return Ok(installed.map(str::to_string));
     };
     if !needs_update(installed, &dto) {
+        sink.on_event(&ProgressEvent::AlreadyCurrent {
+            name: component.to_string(),
+            version: dto.version.clone(),
+        });
         return Ok(Some(dto.version));
     }
     match download_and_install(root, component, &dto, sink, cancel) {
@@ -255,7 +262,10 @@ fn download_and_install(
     cancel: &CancelToken,
 ) -> Result<()> {
     check_cancelled(cancel)?;
-    sink.on_event(&ProgressEvent::ComponentStarted { name: component.to_string() });
+    sink.on_event(&ProgressEvent::ComponentStarted {
+        name: component.to_string(),
+        version: dto.version.clone(),
+    });
     let package = download_package(&dto.url, component, sink, cancel)?;
     sink.on_event(&ProgressEvent::Verifying { name: component.to_string() });
     check_cancelled(cancel)?;
@@ -511,6 +521,14 @@ mod tests {
             "ожидался Installed source=embedded, события: {events:?}"
         );
         assert!(
+            events.iter().any(|e| matches!(
+                e,
+                ProgressEvent::ComponentStarted { name, version }
+                    if name == "core" && version == "0.2.0"
+            )),
+            "ComponentStarted обязан нести версию для CLI-строки: {events:?}"
+        );
+        assert!(
             component_dir(&root, "core", "0.2.0")
                 .unwrap()
                 .join("stardust-core.exe")
@@ -609,8 +627,12 @@ mod tests {
         assert_eq!(got.as_deref(), Some("0.4.0"));
         let events = sink.events();
         assert!(
-            matches!(events.first(), Some(ProgressEvent::ComponentStarted { name }) if name == "core"),
-            "первое событие — ComponentStarted: {events:?}"
+            matches!(
+                events.first(),
+                Some(ProgressEvent::ComponentStarted { name, version })
+                    if name == "core" && version == "0.4.0"
+            ),
+            "первое событие — ComponentStarted с версией: {events:?}"
         );
         let downloads: Vec<(u64, u64)> = events
             .iter()
@@ -645,6 +667,47 @@ mod tests {
                 .unwrap()
                 .join("stardust-core.exe")
                 .exists()
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn already_current_emits_event_with_version() {
+        let root = temp_dir("root-current");
+        // Канал отдаёт ту же версию, что установлена: событие AlreadyCurrent
+        // с именем и версией (CliSink печатает им прежнюю строку CLI).
+        let manifest =
+            signed_manifest("0.2.0", &sha256_hex(b"unused"), "http://127.0.0.1:1/core.zip");
+        let (base, hits) = serve_manifest_once(manifest);
+        let sink = RecordingSink::new();
+        let cancel = CancelToken::new();
+        let got = ensure_component(
+            &root,
+            &base,
+            "core",
+            Some("0.2.0"),
+            None,
+            &sink,
+            &cancel,
+            None,
+        )
+        .expect("актуальная версия — не ошибка");
+        assert_eq!(got.as_deref(), Some("0.2.0"));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        let events = sink.events();
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                ProgressEvent::AlreadyCurrent { name, version }
+                    if name == "core" && version == "0.2.0"
+            )),
+            "ожидался AlreadyCurrent с версией: {events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, ProgressEvent::Installed { .. })),
+            "установка при актуальной версии не нужна: {events:?}"
         );
         let _ = std::fs::remove_dir_all(&root);
     }
