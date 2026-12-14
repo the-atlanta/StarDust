@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 //! Бинарь GUI-модуля StarDust: мастер установки и тихий апдейтер.
 //! Вся логика — в `stardust_installer::gui`; здесь только точка входа и код выхода.
 

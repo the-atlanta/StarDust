@@ -351,6 +351,11 @@ pub fn spawn_detached_program(program: &Path, args: &[String]) -> std::io::Resul
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .env_remove("STARDUST_PIPE_PROTOCOL");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
     cmd.spawn().map(|_| ())
 }
 

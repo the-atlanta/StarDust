@@ -165,6 +165,13 @@ impl PlatformServices for RealPlatform {
             .args(&spec.args)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped());
+        // GUI-подсистема родителя + консольный ребёнок = лишнее окно консоли
+        // на Windows: CREATE_NO_WINDOW прячет его (трубы не страдают).
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
         for (key, value) in &spec.env {
             command.env(key, value);
         }
