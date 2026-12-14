@@ -4,6 +4,7 @@
 //! `star.mitsuki.cc` по подписанным манифестам. Тот же формат подписи,
 //! что у ядра (`crates/update-sign`), — одна проверка на всех.
 
+pub mod gui;
 pub mod install;
 pub mod launch;
 pub mod manifest;

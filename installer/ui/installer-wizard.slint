@@ -1,0 +1,546 @@
+// StarDust — мастер установки / прогресс обновления (Slint 1.19).
+// Логики установки здесь нет: шаги рисует GUI, события шлют модули по трубам.
+
+import "fonts/Manrope-Regular.ttf";
+import "fonts/Manrope-Bold.ttf";
+
+export struct ComponentRow {
+    name: string,
+    status: string,
+    fraction: float,
+    done: bool,
+}
+
+export struct Star {
+    x: float,
+    y: float,
+    size: float,
+    phase: float,
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    min-width: 132px;
+    height: 42px;
+    border-radius: 10px;
+    background: #FFC857;
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    Text {
+        text: root.text;
+        color: #0A0E24;
+        font-size: 15px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component GhostButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    min-width: 132px;
+    height: 42px;
+    border-radius: 10px;
+    background: transparent;
+    border-width: 1px;
+    border-color: #9AA3C7;
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    Text {
+        text: root.text;
+        color: #EDEFFF;
+        font-size: 15px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component InstallerWizard inherits Window {
+    title: root.update-mode ? "StarDust — Обновление" : "StarDust — Установка";
+    width: 560px;
+    height: 640px;
+    background: #0A0E24;
+    default-font-family: "Manrope";
+
+    in property <int> step: 0;
+    in-out property <[ComponentRow]> components;
+    in property <float> overall: 0;
+    in-out property <[Star]> stars;
+    in property <string> error-text: "";
+    in property <string> error-details: "";
+    in-out property <string> install-path: "";
+    in-out property <bool> client-gpui: false;
+    in-out property <bool> launch-after: true;
+    in property <bool> update-mode: false;
+
+    callback next();
+    callback back();
+    callback install();
+    callback cancel();
+    callback retry();
+    callback finish(bool);
+
+    private property <bool> twinkle: false;
+    private property <bool> show-details: false;
+
+    Timer {
+        interval: 1100ms;
+        running: true;
+        triggered => {
+            root.twinkle = !root.twinkle;
+        }
+    }
+
+    // Живое звёздное небо: точки-модель из Rust, мерцание — animate opacity,
+    // длительность зависит от phase каждой звезды.
+    for star in root.stars : Rectangle {
+        x: star.x * root.width;
+        y: star.y * root.height * 0.62;
+        width: star.size * 1px;
+        height: star.size * 1px;
+        border-radius: star.size * 1px / 2;
+        background: #EDEFFF;
+        opacity: root.twinkle ? (0.45 + star.phase * 0.55) : (0.95 - star.phase * 0.5);
+        animate opacity {
+            duration: 1000ms + star.phase * 1500ms;
+        }
+    }
+
+    VerticalLayout {
+        padding-left: 36px;
+        padding-right: 36px;
+        padding-top: 28px;
+        padding-bottom: 28px;
+        spacing: 18px;
+
+        // Шапка: логотип и заголовок шага.
+        HorizontalLayout {
+            spacing: 14px;
+            height: 56px;
+            Image {
+                source: @image-url("stardust-logo.svg");
+                width: 56px;
+                height: 56px;
+            }
+            VerticalLayout {
+                Text {
+                    text: root.step == 0 ? "Добро пожаловать в StarDust"
+                        : root.step == 1 ? "Выберите параметры"
+                        : root.step == 2 ? (root.update-mode ? "Обновление StarDust" : "Установка StarDust")
+                        : root.step == 3 ? "StarDust установлен"
+                        : "Что-то пошло не так";
+                    color: #EDEFFF;
+                    font-size: 21px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.step == 0 ? "Установка за минуту — и всё офлайн"
+                        : root.step == 1 ? "Клиент и папка на этом компьютере"
+                        : root.step == 2 ? "Не закрывайте окно, пока идёт работа"
+                        : root.step == 3 ? "Всё готово к запуску"
+                        : "Старый клиент не тронут";
+                    color: #9AA3C7;
+                    font-size: 13px;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 2px;
+            background: @linear-gradient(90deg, #8B7CFF 0%, #FFC857 100%);
+        }
+
+        // Шаг 0: приветствие.
+        if root.step == 0 : VerticalLayout {
+            spacing: 14px;
+            alignment: start;
+            Text {
+                text: "StarDust — ваш звёздный архив игр и общения. На этом компьютере будут установлены ядро, клиент и модули обновления.";
+                color: #EDEFFF;
+                font-size: 16px;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Установка работает полностью офлайн: всё нужное уже лежит внутри этого файла, сеть понадобится только для будущих обновлений.";
+                color: #9AA3C7;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Нажимая «Далее», вы соглашаетесь с установкой в выбранную на следующем шаге папку.";
+                color: #9AA3C7;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+
+        // Шаг 1: выбор клиента и папки.
+        if root.step == 1 : VerticalLayout {
+            spacing: 12px;
+            alignment: start;
+            Text {
+                text: "Клиент по умолчанию";
+                color: #EDEFFF;
+                font-size: 15px;
+                font-weight: 700;
+            }
+
+            // WinUI
+            Rectangle {
+                height: 46px;
+                border-radius: 10px;
+                background: #151B38;
+                border-width: root.client-gpui ? 0px : 2px;
+                border-color: #FFC857;
+                TouchArea {
+                    clicked => {
+                        root.client-gpui = false;
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 10px;
+                        border-width: 2px;
+                        border-color: #FFC857;
+                        background: transparent;
+                        if !root.client-gpui : Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: #FFC857;
+                        }
+                    }
+                    Text {
+                        text: "WinUI — классический клиент";
+                        color: #EDEFFF;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // GPUI
+            Rectangle {
+                height: 46px;
+                border-radius: 10px;
+                background: #151B38;
+                border-width: root.client-gpui ? 2px : 0px;
+                border-color: #FFC857;
+                TouchArea {
+                    clicked => {
+                        root.client-gpui = true;
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 10px;
+                        border-width: 2px;
+                        border-color: #8B7CFF;
+                        background: transparent;
+                        if root.client-gpui : Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: #8B7CFF;
+                        }
+                    }
+                    Text {
+                        text: "GPUI — новый быстрый клиент";
+                        color: #EDEFFF;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Text {
+                text: "Папка установки";
+                color: #EDEFFF;
+                font-size: 15px;
+                font-weight: 700;
+            }
+
+            path-field := Rectangle {
+                height: 42px;
+                border-radius: 10px;
+                background: #151B38;
+                border-width: path-input.has-focus ? 2px : 1px;
+                border-color: path-input.has-focus ? #FFC857 : #9AA3C7;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    path-input := TextInput {
+                        text: root.install-path;
+                        edited => {
+                            root.install-path = self.text;
+                        }
+                        color: #EDEFFF;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Text {
+                text: "Папка по умолчанию находится в вашем профиле. Её можно изменить.";
+                color: #9AA3C7;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+
+        // Шаг 2: установка / обновление.
+        if root.step == 2 : VerticalLayout {
+            spacing: 14px;
+            alignment: start;
+
+            // Прогресс-«комета»: градиент от фиолета к акценту по ширине overall.
+            Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: #151B38;
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width * max(0.0, min(1.0, root.overall));
+                    height: parent.height;
+                    border-radius: 5px;
+                    background: @linear-gradient(90deg, #8B7CFF 0%, #FFC857 100%);
+                    animate width {
+                        duration: 300ms;
+                    }
+                }
+            }
+
+            for row in root.components : VerticalLayout {
+                spacing: 6px;
+                vertical-stretch: 0;
+                HorizontalLayout {
+                    Text {
+                        text: row.name == "core" ? "Ядро"
+                            : row.name == "winui" ? "Клиент WinUI"
+                            : row.name == "gpui" ? "Клиент GPUI"
+                            : row.name;
+                        color: #EDEFFF;
+                        font-size: 15px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: row.status;
+                        color: row.done ? #FFC857 : #9AA3C7;
+                        font-size: 13px;
+                        horizontal-alignment: right;
+                    }
+                    if row.done : Text {
+                        text: "✓";
+                        color: #FFC857;
+                        font-size: 15px;
+                    }
+                }
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: #151B38;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * max(0.0, min(1.0, row.fraction));
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: row.done ? #FFC857 : #8B7CFF;
+                        animate width {
+                            duration: 250ms;
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: "Идёт работа с компонентами. Отмена вернёт всё к прежнему состоянию.";
+                color: #9AA3C7;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+
+        // Шаг 3: финиш.
+        if root.step == 3 : VerticalLayout {
+            spacing: 16px;
+            alignment: start;
+            Text {
+                text: "✓";
+                color: #FFC857;
+                font-size: 44px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "StarDust установлен на этом компьютере. Запускайте его с рабочего стола или из меню — обновления придут сами.";
+                color: #EDEFFF;
+                font-size: 15px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                height: 28px;
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 6px;
+                    border-width: 2px;
+                    border-color: #FFC857;
+                    background: root.launch-after ? #FFC857 : transparent;
+                    Text {
+                        text: root.launch-after ? "✓" : "";
+                        color: #0A0E24;
+                        font-size: 14px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.launch-after = !root.launch-after;
+                        }
+                    }
+                }
+                Text {
+                    text: "Запустить StarDust после установки";
+                    color: #EDEFFF;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    TouchArea {
+                        clicked => {
+                            root.launch-after = !root.launch-after;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Шаг 4: ошибка.
+        if root.step == 4 : VerticalLayout {
+            spacing: 12px;
+            alignment: start;
+            Rectangle {
+                border-radius: 10px;
+                background: #151B38;
+                VerticalLayout {
+                    padding: 14px;
+                    Text {
+                        text: root.error-text;
+                        color: #EDEFFF;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if root.show-details : Rectangle {
+                border-radius: 10px;
+                background: #151B38;
+                VerticalLayout {
+                    padding: 14px;
+                    Text {
+                        text: root.error-details;
+                        color: #9AA3C7;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            Text {
+                text: "Старый клиент не тронут. Можно вернуться в него и написать в поддержку, приложив подробности выше.";
+                color: #9AA3C7;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+
+        // Распорка до кнопок внизу.
+        Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+        }
+
+        // Кнопки шага.
+        HorizontalLayout {
+            height: 42px;
+            alignment: end;
+            spacing: 12px;
+
+            if root.step == 0 : PrimaryButton {
+                text: "Далее";
+                clicked => {
+                    root.next();
+                }
+            }
+
+            if root.step == 1 : GhostButton {
+                text: "Назад";
+                clicked => {
+                    root.back();
+                }
+            }
+            if root.step == 1 : PrimaryButton {
+                text: "Установить";
+                clicked => {
+                    root.install();
+                }
+            }
+
+            if root.step == 2 : GhostButton {
+                text: "Отмена";
+                clicked => {
+                    root.cancel();
+                }
+            }
+
+            if root.step == 3 : PrimaryButton {
+                text: "Готово";
+                clicked => {
+                    root.finish(root.launch-after);
+                }
+            }
+
+            if root.step == 4 : GhostButton {
+                text: root.show-details ? "Скрыть подробности" : "Подробности";
+                clicked => {
+                    root.show-details = !root.show-details;
+                }
+            }
+            if root.step == 4 : GhostButton {
+                text: "Закрыть";
+                clicked => {
+                    root.finish(false);
+                }
+            }
+            if root.step == 4 : PrimaryButton {
+                text: "Повторить";
+                clicked => {
+                    root.retry();
+                }
+            }
+        }
+    }
+}

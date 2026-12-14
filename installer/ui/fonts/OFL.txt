@@ -1,0 +1,5 @@
+Manrope font — Copyright 2018 The Manrope Project Authors (https://github.com/sharanda/manrope)
+
+Licensed under the SIL Open Font License, Version 1.1 (OFL-1.1).
+Full license text: https://openfontlicense.org
+These font files are embedded in stardust-gui for Cyrillic UI text.
