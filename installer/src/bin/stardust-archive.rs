@@ -178,6 +178,31 @@ fn extract_payload_entries(archive: &Archive, staging: &Path) -> Result<(), Stri
     Ok(())
 }
 
+/// Текст ошибки создания staging: только `archive-<short8>`, без полных
+/// путей (лог шелла прикладывают к баг-репортам, путь содержит имя пользователя).
+fn staging_dir_error(short8: &str, err: &std::io::Error) -> String {
+    format!("Не удалось создать каталог staging archive-{short8}: {err}")
+}
+
+fn marker_write_error(short8: &str, err: &std::io::Error) -> String {
+    format!("Не удалось записать маркер .ok каталога archive-{short8}: {err}")
+}
+
+/// Ошибка спавна GUI: только имя файла программы, без абсолютного пути.
+fn spawn_gui_error(program: &Path, err: &impl std::fmt::Display) -> String {
+    let name = program
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "stardust-gui.exe".to_string());
+    format!("Не удалось запустить GUI-модуль {name}: {err}")
+}
+
+/// Код выхода GUI для шелла: годится только 0..=255, остальное (NTSTATUS
+/// краша на Windows приходит отрицательным i32) — failure 1, не успех.
+fn exit_code_u8(code: Option<i32>) -> u8 {
+    code.filter(|c| (0..=255).contains(c)).unwrap_or(1) as u8
+}
+
 /// Staging встроенного payload: каталог по short8 от sha256 байтов payload.
 /// Совпадение маркера `.ok` (полный sha256) — reuse без переизвлечения;
 /// иначе `modules/*` и `components/*` извлекаются целиком, `.ok` пишется
@@ -185,7 +210,8 @@ fn extract_payload_entries(archive: &Archive, staging: &Path) -> Result<(), Stri
 /// `Err` понятным текстом и без `.ok`.
 pub fn staging_for_payload(payload: &[u8], os: &dyn PlatformServices) -> Result<PathBuf, String> {
     let full_sha = sha256_hex(payload);
-    let staging = os.staging_dir(&full_sha[..8]);
+    let short8 = &full_sha[..8];
+    let staging = os.staging_dir(short8);
 
     if marker_matches(&staging, &full_sha) {
         cleanup_old_staging_dirs(&staging);
@@ -199,12 +225,7 @@ pub fn staging_for_payload(payload: &[u8], os: &dyn PlatformServices) -> Result<
     if staging.exists() {
         remove_path_best_effort(&staging);
     }
-    std::fs::create_dir_all(&staging).map_err(|err| {
-        format!(
-            "Не удалось создать каталог staging {}: {err}",
-            staging.display()
-        )
-    })?;
+    std::fs::create_dir_all(&staging).map_err(|err| staging_dir_error(short8, &err))?;
 
     if let Err(message) = extract_payload_entries(&archive, &staging) {
         remove_path_best_effort(&staging);
@@ -214,10 +235,7 @@ pub fn staging_for_payload(payload: &[u8], os: &dyn PlatformServices) -> Result<
     // Маркер — строго после успешной распаковки всего.
     if let Err(err) = std::fs::write(staging.join(MARKER_FILE), format!("{full_sha}\n")) {
         remove_path_best_effort(&staging);
-        return Err(format!(
-            "Не удалось записать маркер staging {}: {err}",
-            staging.join(MARKER_FILE).display()
-        ));
+        return Err(marker_write_error(short8, &err));
     }
 
     cleanup_old_staging_dirs(&staging);
@@ -256,13 +274,7 @@ fn main() -> ExitCode {
     let pipes = match os.spawn_module(&spec) {
         Ok(pipes) => pipes,
         Err(err) => {
-            report_shell_error(
-                &os,
-                &format!(
-                    "Не удалось запустить GUI-модуль {}: {err}",
-                    spec.program.display()
-                ),
-            );
+            report_shell_error(&os, &spawn_gui_error(&spec.program, &err));
             return ExitCode::FAILURE;
         }
     };
@@ -281,7 +293,7 @@ fn main() -> ExitCode {
     });
 
     match child.wait() {
-        Ok(status) => ExitCode::from(status.code().unwrap_or(1).clamp(0, 255) as u8),
+        Ok(status) => ExitCode::from(exit_code_u8(status.code())),
         Err(err) => {
             report_shell_error(&os, &format!("GUI-модуль завершился неожиданно: {err}"));
             ExitCode::FAILURE
@@ -575,5 +587,45 @@ mod tests {
         let staging = os.staging_dir(&sha256_hex(&payload)[..8]);
         assert!(!staging.join(".ok").exists());
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn shell_error_messages_contain_no_absolute_paths() {
+        // Ошибки/лог шелла идут в баг-репорты: только archive-<short8> и имя
+        // файла программы, никаких абсолютных путей с именем пользователя.
+        let err = std::io::Error::from_raw_os_error(13);
+
+        let create = staging_dir_error("ab12cd34", &err);
+        assert!(create.contains("archive-ab12cd34"), "{create}");
+        assert!(!create.contains('/'), "{create}");
+        assert!(!create.contains('\\'), "{create}");
+        assert!(!create.contains("secretuser"), "{create}");
+
+        let marker = marker_write_error("ab12cd34", &err);
+        assert!(marker.contains("archive-ab12cd34"), "{marker}");
+        assert!(!marker.contains('/'), "{marker}");
+        assert!(!marker.contains('\\'), "{marker}");
+        assert!(!marker.contains("secretuser"), "{marker}");
+
+        let program =
+            Path::new("/home/secretuser/.bundle/archive-ab12cd34/modules/stardust-gui.exe");
+        let spawn = spawn_gui_error(program, &err);
+        assert!(spawn.contains("stardust-gui.exe"), "{spawn}");
+        assert!(!spawn.contains("secretuser"), "{spawn}");
+        assert!(!spawn.contains("archive-ab12cd34"), "{spawn}");
+        assert!(!spawn.contains('/'), "{spawn}");
+        assert!(!spawn.contains('\\'), "{spawn}");
+    }
+
+    #[test]
+    fn exit_code_u8_maps_only_0_to_255() {
+        assert_eq!(exit_code_u8(Some(0)), 0);
+        assert_eq!(exit_code_u8(Some(5)), 5);
+        assert_eq!(exit_code_u8(Some(255)), 255);
+        assert_eq!(exit_code_u8(Some(256)), 1);
+        assert_eq!(exit_code_u8(Some(-1)), 1);
+        // 0xC0000005 (access violation) как i32: краш GUI — не успех.
+        assert_eq!(exit_code_u8(Some(-1073741819)), 1);
+        assert_eq!(exit_code_u8(None), 1);
     }
 }
