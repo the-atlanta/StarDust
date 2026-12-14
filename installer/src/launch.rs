@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use stardust_os::{PlatformServices, RealPlatform};
+
 use crate::install::{component_dir, InstallState};
 use crate::updater::{ensure_core_by_winui, start_core};
 use crate::{InstallError, Result};
@@ -40,41 +42,64 @@ pub fn launch(root: &Path, state: &InstallState, client: &str, no_launch: bool) 
     Ok(())
 }
 
-#[cfg(windows)]
-pub fn create_shortcuts(root: &Path) {
-    // PowerShell не раскрывает %VAR%: путь собираем из настоящего значения.
-    let desktop = std::env::var("USERPROFILE")
-        .map(|up| format!(r"{up}\Desktop"))
-        .unwrap_or_else(|_| "Desktop".to_string());
-    let make = |exe: &str, lnk: &str| {
-        format!(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"{desktop}\\{lnk}\");\
-             $s.TargetPath='{}\\{exe}';$s.WorkingDirectory='{root}';$s.Save()",
-            root = root.display()
-        )
-    };
-    let script = format!(
-        "{};{}",
-        make("StarDust.exe", "StarDust.lnk"),
-        make("StarDust-GPUI.exe", "StarDust GPUI.lnk")
-    );
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .status();
+/// Ярлыки на рабочем столе: тело живёт в `stardust-os` (таргет — GUI-модуль,
+/// режим — аргументом ярлыка), здесь только делегирование.
+pub fn create_shortcuts(root: &Path, gui_exe: &Path) {
+    RealPlatform::new().create_shortcuts(root, gui_exe);
 }
 
-#[cfg(not(windows))]
-pub fn create_shortcuts(_root: &Path) {}
+/// Где искать GUI-модуль для ярлыков: `STARDUST_GUI_MODULE`, если задана,
+/// иначе сосед `stardust-gui.exe` рядом с текущим exe, если существует.
+pub fn resolve_gui_exe(current_exe: &Path) -> Option<PathBuf> {
+    gui_exe_from(current_exe, std::env::var("STARDUST_GUI_MODULE").ok())
+}
 
-pub fn default_install_dir() -> PathBuf {
-    #[cfg(windows)]
-    {
-        if let Ok(local) = std::env::var("LOCALAPPDATA") {
-            return PathBuf::from(local).join("StarDust");
+fn gui_exe_from(current_exe: &Path, module_env: Option<String>) -> Option<PathBuf> {
+    if let Some(value) = module_env {
+        let value = value.trim();
+        if !value.is_empty() {
+            return Some(PathBuf::from(value));
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(".local/share/StarDust");
+    let sibling = current_exe.with_file_name("stardust-gui.exe");
+    sibling.exists().then_some(sibling)
+}
+
+pub fn default_install_dir() -> PathBuf {
+    RealPlatform::new().install_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gui_exe_env_wins_over_sibling() {
+        let resolved = gui_exe_from(
+            Path::new("/install/StarDust.exe"),
+            Some("/staging/modules/stardust-gui.exe".to_string()),
+        );
+        assert_eq!(
+            resolved,
+            Some(PathBuf::from("/staging/modules/stardust-gui.exe"))
+        );
     }
-    PathBuf::from("./StarDust")
+
+    #[test]
+    fn gui_exe_none_when_no_env_and_no_sibling() {
+        let resolved = gui_exe_from(Path::new("/no-such-dir-xyz/StarDust.exe"), None);
+        assert_eq!(resolved, None);
+    }
+
+    #[test]
+    fn gui_exe_sibling_when_it_exists() {
+        let dir = std::env::temp_dir().join(format!("stardust-os-test-gui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("создать temp-каталог");
+        let sibling = dir.join("stardust-gui.exe");
+        std::fs::write(&sibling, b"stub").expect("записать заглушку gui");
+        let resolved = gui_exe_from(&dir.join("StarDust.exe"), None);
+        assert_eq!(resolved, Some(sibling));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

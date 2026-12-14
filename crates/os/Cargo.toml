@@ -1,0 +1,8 @@
+[package]
+name = "stardust-os"
+description = "Платформенные сервисы StarDust: пути, запуск модулей с трубами, ярлыки, консоль"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

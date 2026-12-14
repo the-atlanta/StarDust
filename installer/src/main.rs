@@ -14,7 +14,9 @@ use stardust_core::paths::DataPaths;
 use stardust_installer::install::{
     is_safe_version, load_state, rollback_components, save_state, InstallState,
 };
-use stardust_installer::launch::{create_shortcuts, default_install_dir, launch};
+use stardust_installer::launch::{
+    create_shortcuts, default_install_dir, launch, resolve_gui_exe,
+};
 use stardust_installer::updater::{ensure_component, fetch_manifest, COMPONENTS};
 use stardust_installer::{InstallError, Result, DEFAULT_CHANNEL_URL};
 
@@ -178,7 +180,10 @@ fn install_self(root: &Path, opts: &Opts) -> Result<Option<PathBuf>> {
         std::fs::write(&config, body.to_string())
             .map_err(|e| InstallError::new("installer.fs", format!("конфиг: {e}")))?;
     }
-    create_shortcuts(root);
+    match resolve_gui_exe(&exe) {
+        Some(gui_exe) => create_shortcuts(root, &gui_exe),
+        None => eprintln!("GUI-модуль не найден рядом с апдейтером — ярлыки рабочего стола пропущены"),
+    }
     Ok(migrator)
 }
 

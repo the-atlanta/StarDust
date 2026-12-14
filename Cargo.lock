@@ -6662,12 +6662,17 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "stardust-core",
+ "stardust-os",
  "stardust-telemetry",
  "stardust-update-sign",
  "tokio",
  "ureq 2.12.1",
  "zip",
 ]
+
+[[package]]
+name = "stardust-os"
+version = "0.1.0"
 
 [[package]]
 name = "stardust-server"
