@@ -315,6 +315,58 @@ pub fn spawn_detached_program(program: &Path, args: &[String]) -> std::io::Resul
     cmd.spawn().map(|_| ())
 }
 
+/// Кандидаты апдейтера для `finish(true)`: сначала установленная папка
+/// (`StarDust-GPUI.exe` / `StarDust.exe` по выбранному клиенту — установщик
+/// кладёт оба файла именно туда), затем обычная резолюция рядом с GUI /
+/// из `STARDUST_FS_ROOT`. Первый существующий; иначе первый по порядку.
+pub fn resolve_finish_updater_path(
+    install_root: &Path,
+    fs_root: Option<&Path>,
+    gui_dir: &Path,
+    gpui: bool,
+) -> PathBuf {
+    let (chosen, other) = if gpui {
+        ("StarDust-GPUI.exe", "StarDust.exe")
+    } else {
+        ("StarDust.exe", "StarDust-GPUI.exe")
+    };
+    let mut candidates = vec![install_root.join(chosen), install_root.join(other)];
+    candidates.extend(module_candidates(fs_root, gui_dir, "stardust-updater.exe"));
+    candidates.push(gui_dir.join(chosen));
+    candidates.push(gui_dir.join(other));
+    candidates
+        .iter()
+        .find(|candidate| candidate.exists())
+        .cloned()
+        .unwrap_or_else(|| candidates[0].clone())
+}
+
+/// Аргументы отцепленного запуска после установки: тот же `--dir`, что был
+/// у установщика, консольный режим вместо pipe.
+pub fn finish_launch_args(install_path: &str, gpui: bool) -> Vec<String> {
+    let mut args = vec![
+        "--dir".to_string(),
+        install_path.to_string(),
+        "--console".to_string(),
+    ];
+    if gpui {
+        args.push("--gpui".to_string());
+    }
+    args
+}
+
+/// Попытка запуска после установки. Ошибка спавна возвращается `Err` с
+/// человеческим текстом: вызывающий показывает её на шаге 4 и не выходит
+/// с кодом 0 молча.
+pub fn run_finish_launch(program: &Path, args: &[String]) -> Result<(), String> {
+    spawn_detached_program(program, args).map_err(|err| {
+        format!(
+            "Не удалось запустить StarDust после установки ({}): {err}",
+            program.display()
+        )
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Состояние UI-потока и спавн модуля с reader-потоком
 // ---------------------------------------------------------------------------
@@ -330,6 +382,8 @@ struct UiState {
     exit_code: i32,
     /// Поколение запуска: события/exit прошлого ребёнка после retry игнорируем.
     run_id: u64,
+    /// Было событие `failed` (или ошибка спавна): поздний exit 0 не стирает ошибку.
+    failed: bool,
 }
 
 impl UiState {
@@ -342,6 +396,7 @@ impl UiState {
             close_after_cancel: false,
             exit_code: 0,
             run_id: 0,
+            failed: false,
         }
     }
 
@@ -367,6 +422,7 @@ impl UiState {
         self.log.clear();
         self.stdin = None;
         self.close_after_cancel = false;
+        self.failed = false;
     }
 }
 
@@ -380,6 +436,79 @@ type GuardSlot = Rc<RefCell<Option<KillOnCloseGuard>>>;
 
 fn lock_state(state: &SharedState) -> MutexGuard<'_, UiState> {
     state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Шаг после события. Приоритет: failed → 4 всегда поверх прогресса
+/// (в update-режиме failed первым событием — сразу шаг 4, не шаг 2).
+pub fn event_step(mode: GuiMode, should_show: bool, event: &ProgressEvent) -> Option<i32> {
+    if matches!(event, ProgressEvent::Failed { .. }) {
+        return Some(4);
+    }
+    if mode == GuiMode::Update && should_show {
+        return Some(2);
+    }
+    if mode == GuiMode::Install && matches!(event, ProgressEvent::Done) {
+        return Some(3);
+    }
+    None
+}
+
+/// Что делать по exit ребёнка: выйти, остаться (ошибка уже на экране) или шаг.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitAction {
+    Quit,
+    Stay,
+    GoToStep(i32),
+}
+
+/// Решение по exit-ну модуля. `failed && code == 0`: ошибка не стирается
+/// поздним успешным кодом — остаёмся на шаге 4 с кодом 1.
+pub fn child_exit_action(
+    mode: GuiMode,
+    code: i32,
+    failed: bool,
+    current_step: i32,
+    close_after_cancel: bool,
+) -> ExitAction {
+    if failed && code == 0 {
+        return ExitAction::Stay;
+    }
+    match mode {
+        GuiMode::Update => {
+            if code == 0 || code == 2 {
+                ExitAction::Quit
+            } else if current_step == 4 {
+                ExitAction::Stay
+            } else {
+                ExitAction::GoToStep(4)
+            }
+        }
+        GuiMode::Install => match code {
+            0 => {
+                if current_step == 2 {
+                    ExitAction::GoToStep(3)
+                } else {
+                    ExitAction::Stay
+                }
+            }
+            2 => {
+                if close_after_cancel {
+                    ExitAction::Quit
+                } else if current_step == 2 {
+                    ExitAction::GoToStep(1)
+                } else {
+                    ExitAction::Stay
+                }
+            }
+            _ => {
+                if current_step == 2 {
+                    ExitAction::GoToStep(4)
+                } else {
+                    ExitAction::Stay
+                }
+            }
+        },
+    }
 }
 
 fn set_models(ui: &InstallerWizard, state: &UiState) {
@@ -400,25 +529,26 @@ fn handle_event(
     }
     st.push_log(describe_event(&event));
     if let ProgressEvent::Failed { message, .. } = &event {
+        st.failed = true;
         st.exit_code = 1;
         ui.set_error_text(message.clone().into());
     }
     let outcome = apply_event(&mut st.rows, &event);
     set_models(ui, &st);
-    if matches!(event, ProgressEvent::Failed { .. }) {
-        ui.set_error_details(st.log.join("\n").into());
-        ui.set_step(4);
-    }
     let should_show = show_window_on_first_progress(&mut st.shown, &outcome);
     if should_show {
         let _ = ui.show();
     }
-    if mode == GuiMode::Update && should_show {
-        ui.set_step(2);
-    }
-    if mode == GuiMode::Install && matches!(event, ProgressEvent::Done) {
-        st.exit_code = 0;
-        ui.set_step(3);
+    // Шаг выбирает event_step одним решением: failed (4) выигрывает у
+    // прогресса (2) даже если это первое событие и окно только показалось.
+    if let Some(step) = event_step(mode, should_show, &event) {
+        if step == 4 {
+            ui.set_error_details(st.log.join("\n").into());
+        }
+        if step == 3 {
+            st.exit_code = 0;
+        }
+        ui.set_step(step);
     }
 }
 
@@ -433,43 +563,38 @@ fn handle_child_exit(
     if st.run_id != run_id {
         return; // exit прошлого поколения (после retry)
     }
-    st.exit_code = code;
+    let failed = st.failed;
+    // Ошибка не стирается поздним exit 0: failed-путь остаётся с кодом 1.
+    st.exit_code = if failed && code == 0 { 1 } else { code };
     st.stdin = None;
-    match mode {
-        GuiMode::Update => {
-            if code == 0 || code == 2 {
-                // Тихий путь закрыт: либо всё актуально (клиент уже запущен
-                // модулем), либо отмена. Окно (если показалось) — прячем.
+    match child_exit_action(mode, code, failed, ui.get_step(), st.close_after_cancel) {
+        ExitAction::Quit => {
+            // Тихий путь закрыт: всё актуально (клиент запущен модулем) или отмена.
+            if mode == GuiMode::Update {
                 let _ = ui.hide();
-                let _ = slint::quit_event_loop();
-            } else {
-                if ui.get_step() != 4 {
-                    ui.set_error_text(
-                        format!("Модуль обновления завершился с ошибкой (код {code})").into(),
-                    );
-                    ui.set_error_details(st.log.join("\n").into());
-                    ui.set_step(4);
-                }
+            }
+            let _ = slint::quit_event_loop();
+        }
+        ExitAction::Stay => {
+            // Ошибка уже на шаге 4 — просто гарантируем видимость окна.
+            if mode == GuiMode::Update {
                 let _ = ui.show();
             }
         }
-        GuiMode::Install => {
-            if code == 0 {
-                if ui.get_step() == 2 {
-                    ui.set_step(3);
-                }
-            } else if code == 2 {
-                if st.close_after_cancel {
-                    let _ = slint::quit_event_loop();
-                } else if ui.get_step() == 2 {
-                    ui.set_step(1);
-                }
-            } else if ui.get_step() == 2 {
+        ExitAction::GoToStep(step) => {
+            if step == 4 {
+                let what = match mode {
+                    GuiMode::Update => "обновления",
+                    GuiMode::Install => "установки",
+                };
                 ui.set_error_text(
-                    format!("Модуль установки завершился с ошибкой (код {code})").into(),
+                    format!("Модуль {what} завершился с ошибкой (код {code})").into(),
                 );
                 ui.set_error_details(st.log.join("\n").into());
-                ui.set_step(4);
+            }
+            ui.set_step(step);
+            if mode == GuiMode::Update {
+                let _ = ui.show();
             }
         }
     }
@@ -501,6 +626,7 @@ fn start_module(
         Ok(pipes) => pipes,
         Err(err) => {
             let mut st = lock_state(state);
+            st.failed = true;
             st.exit_code = 1;
             st.push_log(format!("Не удалось запустить модуль: {err}"));
             ui.set_error_text(
@@ -703,17 +829,24 @@ pub fn run_gui() -> i32 {
             if launch_after && mode == GuiMode::Install {
                 let gpui = ui.get_client_gpui();
                 let root = ui.get_install_path().to_string();
-                let program = resolve_updater_path(fs_root.as_deref(), &gui_dir, gpui);
-                let mut args = vec![
-                    "--dir".to_string(),
-                    root,
-                    "--console".to_string(),
-                ];
-                if gpui {
-                    args.push("--gpui".to_string());
-                }
-                if let Err(err) = spawn_detached_program(&program, &args) {
-                    eprintln!("Не удалось запустить клиент после установки: {err}");
+                // Сначала апдейтер из установленной папки, не рядом с GUI:
+                // кастомный путь без fs_root иначе молча не запускал бы клиент.
+                let program =
+                    resolve_finish_updater_path(Path::new(&root), fs_root.as_deref(), &gui_dir, gpui);
+                let args = finish_launch_args(&root, gpui);
+                if let Err(message) = run_finish_launch(&program, &args) {
+                    // Не молча: ошибка на шаге 4, код 1; «Закрыть» выйдет с ним.
+                    {
+                        let mut st = lock_state(&state);
+                        st.failed = true;
+                        st.exit_code = 1;
+                    }
+                    ui.set_error_text(message.into());
+                    ui.set_error_details(
+                        format!("Модуль запуска: {}", program.display()).into(),
+                    );
+                    ui.set_step(4);
+                    return;
                 }
             }
             let code = if ui.get_step() == 4 {
@@ -1018,6 +1151,123 @@ mod tests {
 
         assert_eq!(updater_args(true), vec!["--gpui".to_string()]);
         assert!(updater_args(false).is_empty());
+    }
+
+    #[test]
+    fn update_failed_first_event_ends_on_step4_not_step2() {
+        // Failed первым событием (типично: сеть недоступна) — окно показывается
+        // (outcome.shown), но шаг обязан остаться 4, а не перезаписаться в 2.
+        let event = ProgressEvent::Failed {
+            name: None,
+            message: "installer.network: сеть".into(),
+        };
+        let mut shown = false;
+        let outcome = apply_event(&mut Vec::new(), &event);
+        let should_show = show_window_on_first_progress(&mut shown, &outcome);
+        assert!(should_show, "failed показывает окно");
+        assert_eq!(event_step(GuiMode::Update, should_show, &event), Some(4));
+        // Обычное рабочее событие в update — шаг 2.
+        let started = ProgressEvent::ComponentStarted {
+            name: "core".into(),
+            version: "0.2.0".into(),
+        };
+        assert_eq!(event_step(GuiMode::Update, true, &started), Some(2));
+        assert_eq!(event_step(GuiMode::Update, false, &started), None);
+        // Install: Done — шаг 3, Failed — шаг 4.
+        assert_eq!(event_step(GuiMode::Install, true, &ProgressEvent::Done), Some(3));
+        assert_eq!(event_step(GuiMode::Install, true, &event), Some(4));
+    }
+
+    #[test]
+    fn child_exit_zero_after_failed_does_not_erase_error() {
+        // Поздний exit 0 после Failed: не Quit и не GoToStep — ошибка на экране.
+        assert_eq!(
+            child_exit_action(GuiMode::Update, 0, true, 4, false),
+            ExitAction::Stay
+        );
+        assert_eq!(
+            child_exit_action(GuiMode::Install, 0, true, 4, false),
+            ExitAction::Stay
+        );
+        // Без failed прежнее поведение не меняется.
+        assert_eq!(
+            child_exit_action(GuiMode::Update, 0, false, 2, false),
+            ExitAction::Quit
+        );
+        assert_eq!(
+            child_exit_action(GuiMode::Update, 1, false, 2, false),
+            ExitAction::GoToStep(4)
+        );
+        assert_eq!(
+            child_exit_action(GuiMode::Update, 1, true, 4, false),
+            ExitAction::Stay
+        );
+        assert_eq!(
+            child_exit_action(GuiMode::Install, 0, false, 2, false),
+            ExitAction::GoToStep(3)
+        );
+        assert_eq!(
+            child_exit_action(GuiMode::Install, 2, false, 2, true),
+            ExitAction::Quit
+        );
+    }
+
+    #[test]
+    fn finish_updater_resolution_prefers_install_path() {
+        let base = temp_gui_dir("finish-resolve");
+        let install = base.join("install");
+        let fs_root = base.join("fs");
+        let gui_dir = base.join("bin");
+        std::fs::create_dir_all(&install).unwrap();
+        std::fs::create_dir_all(fs_root.join("modules")).unwrap();
+        std::fs::create_dir_all(&gui_dir).unwrap();
+        std::fs::write(install.join("StarDust-GPUI.exe"), b"gpui").unwrap();
+        std::fs::write(install.join("StarDust.exe"), b"winui").unwrap();
+        std::fs::write(fs_root.join("modules/stardust-updater.exe"), b"fs").unwrap();
+        std::fs::write(gui_dir.join("StarDust.exe"), b"sibling").unwrap();
+
+        // Установленная папка побеждает и fs_root, и sibling рядом с GUI.
+        assert_eq!(
+            resolve_finish_updater_path(&install, Some(&fs_root), &gui_dir, true),
+            install.join("StarDust-GPUI.exe")
+        );
+        assert_eq!(
+            resolve_finish_updater_path(&install, Some(&fs_root), &gui_dir, false),
+            install.join("StarDust.exe")
+        );
+        // Нет файла в установленной папке — прежняя резолюция (fs_root).
+        let empty_install = base.join("empty-install");
+        std::fs::create_dir_all(&empty_install).unwrap();
+        assert_eq!(
+            resolve_finish_updater_path(&empty_install, Some(&fs_root), &gui_dir, false),
+            fs_root.join("modules/stardust-updater.exe")
+        );
+        // Нигде нет: первый кандидат установленной папки (по нему внятная ошибка).
+        let nowhere = base.join("nowhere");
+        std::fs::create_dir_all(&nowhere).unwrap();
+        assert_eq!(
+            resolve_finish_updater_path(&nowhere, None, &nowhere, true),
+            nowhere.join("StarDust-GPUI.exe")
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn finish_launch_failure_is_surfaced_error() {
+        // Несуществующая программа: Err с человеческим текстом и путём,
+        // а не тихий Ok — вызывающий показывает шаг 4 и код 1.
+        let program = Path::new("/no-such-dir-xyz/StarDust.exe");
+        let err = run_finish_launch(program, &finish_launch_args("/install", false))
+            .expect_err("спавн отсутствующего апдейтера обязан быть ошибкой");
+        assert!(err.contains("Не удалось запустить StarDust после установки"), "{err}");
+        assert!(err.contains("StarDust.exe"), "{err}");
+
+        let args = finish_launch_args("/install", true);
+        assert!(args.windows(2).any(|w| w == ["--dir", "/install"]), "{args:?}");
+        assert!(args.contains(&"--console".to_string()), "{args:?}");
+        assert!(args.contains(&"--gpui".to_string()), "{args:?}");
+        let args = finish_launch_args("/install", false);
+        assert!(!args.contains(&"--gpui".to_string()), "{args:?}");
     }
 
     #[cfg(unix)]
