@@ -4,6 +4,13 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let code = stardust_installer::gui::run_gui();
+    let code = {
+        let _telemetry = stardust_telemetry::init(
+            stardust_telemetry::TelemetryConfig::from_env(),
+            "gui",
+        );
+        stardust_installer::gui::run_gui()
+    };
+    stardust_telemetry::flush_current(std::time::Duration::from_secs(2));
     ExitCode::from(code.clamp(0, 255) as u8)
 }

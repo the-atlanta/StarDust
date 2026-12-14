@@ -21,6 +21,45 @@ use crate::progress::ProgressEvent;
 slint::include_modules!();
 
 // ---------------------------------------------------------------------------
+// Телеметрия компонента `gui`: только режим и исход, без путей, имён
+// пользователя и секретов (сообщения уходят в отчёты).
+// ---------------------------------------------------------------------------
+
+/// Открытие мастера (полный текст добавляет `mode=`).
+pub const TELEMETRY_WIZARD_OPENED: &str = "wizard opened";
+/// Ребёнок завершился успешно.
+pub const TELEMETRY_INSTALL_FINISHED: &str = "install finished";
+/// Ребёнок завершился отменой (код 2).
+pub const TELEMETRY_INSTALL_CANCELLED: &str = "install cancelled";
+/// Ребёнок завершился ошибкой или не запустился.
+pub const TELEMETRY_INSTALL_FAILED: &str = "install failed";
+
+/// Полное сообщение открытия мастера: `wizard opened mode=install|update`.
+pub fn telemetry_wizard_opened(mode: GuiMode) -> String {
+    let mode_name = match mode {
+        GuiMode::Install => "install",
+        GuiMode::Update => "update",
+    };
+    format!("{TELEMETRY_WIZARD_OPENED} mode={mode_name}")
+}
+
+/// Исход завершившегося ребёнка для телеметрии: код 2 — отмена (модуль шлёт
+/// `failed{cancelled}` раньше кода 2, поэтому код важнее флага `failed`),
+/// `failed` или любой иной ненулевой код — ошибка, чистый 0 — успех.
+pub fn install_outcome_telemetry(
+    code: i32,
+    failed: bool,
+) -> (stardust_telemetry::LogLevel, &'static str) {
+    if code == 2 {
+        (stardust_telemetry::LogLevel::Info, TELEMETRY_INSTALL_CANCELLED)
+    } else if failed || code != 0 {
+        (stardust_telemetry::LogLevel::Warn, TELEMETRY_INSTALL_FAILED)
+    } else {
+        (stardust_telemetry::LogLevel::Info, TELEMETRY_INSTALL_FINISHED)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Чистая логика над событиями (без Slint-рантайма: покрыта unit-тестами)
 // ---------------------------------------------------------------------------
 
@@ -567,6 +606,10 @@ fn handle_child_exit(
     // Ошибка не стирается поздним exit 0: failed-путь остаётся с кодом 1.
     st.exit_code = if failed && code == 0 { 1 } else { code };
     st.stdin = None;
+    // Исход забега сообщаем один раз здесь, по коду выхода ребёнка
+    // (см. install_outcome_telemetry): только исход, без путей/секретов.
+    let (level, message) = install_outcome_telemetry(code, failed);
+    stardust_telemetry::capture_message(level, "gui", message);
     match child_exit_action(mode, code, failed, ui.get_step(), st.close_after_cancel) {
         ExitAction::Quit => {
             // Тихий путь закрыт: всё актуально (клиент запущен модулем) или отмена.
@@ -628,6 +671,11 @@ fn start_module(
             let mut st = lock_state(state);
             st.failed = true;
             st.exit_code = 1;
+            stardust_telemetry::capture_message(
+                stardust_telemetry::LogLevel::Warn,
+                "gui",
+                TELEMETRY_INSTALL_FAILED,
+            );
             st.push_log(format!("Не удалось запустить модуль: {err}"));
             ui.set_error_text(
                 format!("Не найден модуль {}: {err}", program_for_error.display()).into(),
@@ -719,6 +767,12 @@ pub fn run_gui() -> i32 {
     ui.set_client_gpui(parsed.gpui);
     ui.set_launch_after(true);
     ui.set_update_mode(mode == GuiMode::Update);
+    // Мастер создан: фиксируем открытие и режим (без путей/секретов).
+    stardust_telemetry::capture_message(
+        stardust_telemetry::LogLevel::Info,
+        "gui",
+        &telemetry_wizard_opened(mode),
+    );
 
     let state: SharedState = Arc::new(Mutex::new(UiState::new()));
     let guard_slot: GuardSlot = Rc::new(RefCell::new(None));
@@ -1275,5 +1329,85 @@ mod tests {
     fn spawn_detached_true_program() {
         assert!(spawn_detached_program(Path::new("true"), &[]).is_ok());
         assert!(spawn_detached_program(Path::new("/no-such-program-xyz"), &[]).is_err());
+    }
+
+    #[test]
+    fn telemetry_messages_exact_and_free_of_paths_and_secrets() {
+        // Step 1 (Task 7): сообщения телеметрии фиксируются константами;
+        // ни одна не содержит полного пути с юзером или секрета.
+        let messages = [
+            telemetry_wizard_opened(GuiMode::Install),
+            telemetry_wizard_opened(GuiMode::Update),
+            TELEMETRY_INSTALL_FINISHED.to_string(),
+            TELEMETRY_INSTALL_CANCELLED.to_string(),
+            TELEMETRY_INSTALL_FAILED.to_string(),
+        ];
+        assert_eq!(messages[0], "wizard opened mode=install");
+        assert_eq!(messages[1], "wizard opened mode=update");
+        assert_eq!(TELEMETRY_INSTALL_FINISHED, "install finished");
+        assert_eq!(TELEMETRY_INSTALL_CANCELLED, "install cancelled");
+        assert_eq!(TELEMETRY_INSTALL_FAILED, "install failed");
+
+        // Куски собраны concat!, чтобы сам тест не ловился grep-ом по путям.
+        let forbidden = [
+            concat!("/", "Users/"),
+            concat!("C:", "\\Users"),
+            "http",
+            "key",
+            "token",
+            "secret",
+            "session",
+            "dsn",
+            "password",
+        ];
+        for message in &messages {
+            let lowered = message.to_lowercase();
+            for needle in forbidden {
+                assert!(
+                    !lowered.contains(needle),
+                    "телеметрия без следов секретов/путей: {message}"
+                );
+            }
+            assert!(!message.contains('/'), "без разделителей путей: {message}");
+            assert!(!message.contains('\\'), "без разделителей путей: {message}");
+        }
+    }
+
+    #[test]
+    fn install_outcome_telemetry_table() {
+        use stardust_telemetry::LogLevel;
+        // Успех ребёнка.
+        assert_eq!(
+            install_outcome_telemetry(0, false),
+            (LogLevel::Info, TELEMETRY_INSTALL_FINISHED)
+        );
+        // Failed-событие не стирается поздним exit 0.
+        assert_eq!(
+            install_outcome_telemetry(0, true),
+            (LogLevel::Warn, TELEMETRY_INSTALL_FAILED)
+        );
+        // Обычная ошибка модуля.
+        assert_eq!(
+            install_outcome_telemetry(1, false),
+            (LogLevel::Warn, TELEMETRY_INSTALL_FAILED)
+        );
+        assert_eq!(
+            install_outcome_telemetry(1, true),
+            (LogLevel::Warn, TELEMETRY_INSTALL_FAILED)
+        );
+        // Отмена: код 2 важнее failed-флага (модуль шлёт failed{cancelled}).
+        assert_eq!(
+            install_outcome_telemetry(2, false),
+            (LogLevel::Info, TELEMETRY_INSTALL_CANCELLED)
+        );
+        assert_eq!(
+            install_outcome_telemetry(2, true),
+            (LogLevel::Info, TELEMETRY_INSTALL_CANCELLED)
+        );
+        // Иные коды (краш/сигнал) — ошибка, не успех и не отмена.
+        assert_eq!(
+            install_outcome_telemetry(-1, false),
+            (LogLevel::Warn, TELEMETRY_INSTALL_FAILED)
+        );
     }
 }

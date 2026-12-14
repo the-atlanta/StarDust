@@ -38,6 +38,24 @@ fn bundle_short(staging: &Path) -> String {
         .unwrap_or(name)
 }
 
+/// Число записей payload для телеметрии. Staging уже смонтирован, поэтому
+/// повторное открытие только читает таблицу записей; битый заголовок здесь
+/// недостижим, но на всякий случай даём 0, а не падаем.
+fn payload_entry_count(payload: &[u8]) -> usize {
+    Archive::open(payload)
+        .map(|archive| archive.entries().len())
+        .unwrap_or(0)
+}
+
+/// Сообщение телеметрии шелла: только short8 бандла и число записей payload,
+/// без путей (staging-путь содержит имя пользователя).
+fn bundle_mounted_message(staging: &Path, entries: usize) -> String {
+    format!(
+        "bundle mounted sha={} entries={entries}",
+        bundle_short(staging)
+    )
+}
+
 /// Инвокация GUI-модуля из staging: программа, `--mode=...` и env протокола.
 /// `STARDUST_CHANNEL_URL` пробрасывается из окружения шелла, если задан.
 pub fn build_gui_invocation(staging: &Path, mode_install: bool) -> ModuleSpec {
@@ -258,6 +276,18 @@ fn report_shell_error(os: &dyn PlatformServices, message: &str) {
 }
 
 fn main() -> ExitCode {
+    let code = {
+        let _telemetry = stardust_telemetry::init(
+            stardust_telemetry::TelemetryConfig::from_env(),
+            "archive-shell",
+        );
+        real_main()
+    };
+    stardust_telemetry::flush_current(std::time::Duration::from_secs(2));
+    code
+}
+
+fn real_main() -> ExitCode {
     let os = RealPlatform::new();
     let argv0 = std::env::args().next().unwrap_or_default();
     let mode_install = mode_install_from_argv0(&argv0);
@@ -269,6 +299,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Телеметрия шелла: бандл смонтирован — только short8 и число записей.
+    stardust_telemetry::capture_message(
+        stardust_telemetry::LogLevel::Info,
+        "archive-shell",
+        &bundle_mounted_message(&staging, payload_entry_count(PAYLOAD)),
+    );
 
     let spec = build_gui_invocation(&staging, mode_install);
     let pipes = match os.spawn_module(&spec) {
@@ -627,5 +663,34 @@ mod tests {
         // 0xC0000005 (access violation) как i32: краш GUI — не успех.
         assert_eq!(exit_code_u8(Some(-1073741819)), 1);
         assert_eq!(exit_code_u8(None), 1);
+    }
+
+    #[test]
+    fn bundle_mounted_message_exact_short_sha_and_no_paths() {
+        // Step 1 (Task 7): сообщение шелла — только short8 и число записей,
+        // без путей с именем пользователя (`secretuser` в staging-пути).
+        let staging = PathBuf::from("/home/secretuser/.bundle").join("archive-ab12cd34");
+
+        let message = bundle_mounted_message(&staging, 7);
+
+        assert_eq!(message, "bundle mounted sha=ab12cd34 entries=7");
+        assert!(!message.contains('/'), "{message}");
+        assert!(!message.contains('\\'), "{message}");
+        assert!(!message.contains("secretuser"), "{message}");
+
+        let sha = message
+            .split("sha=")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .expect("sha в сообщении");
+        assert_eq!(sha.len(), 8, "sha — ровно short8: {message}");
+        assert!(sha.chars().all(|c| c.is_ascii_hexdigit()), "{message}");
+    }
+
+    #[test]
+    fn payload_entry_count_counts_archive_entries() {
+        // fixture_payload: gui, installer, migrate, core.zip, core.json, README.
+        assert_eq!(payload_entry_count(&fixture_payload()), 6);
+        assert_eq!(payload_entry_count(b"not an archive"), 0);
     }
 }
