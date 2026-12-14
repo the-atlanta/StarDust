@@ -18,7 +18,7 @@ public sealed class TelemetryConfigTests
     {
         var config = From(Empty, Empty);
         Assert.Equal(TelemetryBackend.Auto, config.Backend);
-        Assert.Equal(TimeSpan.FromMilliseconds(2000), config.HealthcheckTimeout);
+        Assert.Equal(TimeSpan.FromMilliseconds(15000), config.HealthcheckTimeout);
         Assert.Equal(TimeSpan.FromSeconds(300), config.RecheckInterval);
         Assert.Equal(TelemetryConfig.DefaultLogLevel(), config.LogThreshold);
         Assert.Null(config.HyperDxEndpoint);
@@ -111,7 +111,7 @@ public sealed class TelemetryConfigTests
     public void DurationEdgeCases()
     {
         // Переполнение и мусор — в дефолт; "0" — валидный ноль; "1.5" — невалиден; пробелы триммим.
-        Assert.Equal(TimeSpan.FromMilliseconds(2000),
+        Assert.Equal(TimeSpan.FromMilliseconds(15000),
             From(new() { ["STARDUST_TELEMETRY_HEALTHCHECK_TIMEOUT_MS"] = "99999999999999999999999999" }, Empty).HealthcheckTimeout);
         Assert.Equal(TimeSpan.Zero,
             From(new() { ["STARDUST_TELEMETRY_HEALTHCHECK_TIMEOUT_MS"] = "0" }, Empty).HealthcheckTimeout);
@@ -120,7 +120,7 @@ public sealed class TelemetryConfigTests
                 new() { ["STARDUST_TELEMETRY_RECHECK_INTERVAL_S"] = "30" }).RecheckInterval);
         Assert.Equal(TimeSpan.FromSeconds(2),
             From(new() { ["STARDUST_TELEMETRY_RECHECK_INTERVAL_S"] = " 2 " }, Empty).RecheckInterval);
-        Assert.Equal(TimeSpan.FromMilliseconds(2000),
+        Assert.Equal(TimeSpan.FromMilliseconds(15000),
             From(new() { ["STARDUST_TELEMETRY_HEALTHCHECK_TIMEOUT_MS"] = "-1" }, Empty).HealthcheckTimeout);
     }
 

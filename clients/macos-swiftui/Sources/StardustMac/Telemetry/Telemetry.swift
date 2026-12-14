@@ -30,7 +30,8 @@ struct CapturedTelemetryError: Sendable {
 /// Mirror of Rust `TelemetryConfig` in `crates/telemetry/src/config.rs`.
 struct TelemetryConfig: Sendable, Equatable {
     /// Default HyperDX healthcheck timeout when unset/invalid.
-    static let defaultHealthcheckTimeout: TimeInterval = 2.0
+    /// 15s: cold TLS+first response via slow NAT routinely exceeds 2s.
+    static let defaultHealthcheckTimeout: TimeInterval = 15.0
     /// Default interval between backend rechecks when unset/invalid.
     static let defaultRecheckInterval: TimeInterval = 300.0
 

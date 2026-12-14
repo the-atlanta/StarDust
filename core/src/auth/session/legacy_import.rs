@@ -21,6 +21,9 @@ const LEGACY_MAX_BYTES: u64 = 64 * 1024;
 #[derive(Debug, Deserialize)]
 struct LegacySessionFile {
     profile: LegacyProfile,
+    /// Реальный старый лаунчер держит токен только в session-token.json,
+    /// в session.json лежит лишь профиль — поле необязательно.
+    #[serde(default)]
     token: String,
 }
 

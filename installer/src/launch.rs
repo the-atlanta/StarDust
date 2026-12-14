@@ -42,7 +42,10 @@ pub fn launch(root: &Path, state: &InstallState, client: &str, no_launch: bool) 
 
 #[cfg(windows)]
 pub fn create_shortcuts(root: &Path) {
-    let desktop = "%USERPROFILE%\\Desktop";
+    // PowerShell не раскрывает %VAR%: путь собираем из настоящего значения.
+    let desktop = std::env::var("USERPROFILE")
+        .map(|up| format!(r"{up}\Desktop"))
+        .unwrap_or_else(|_| "Desktop".to_string());
     let make = |exe: &str, lnk: &str| {
         format!(
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"{desktop}\\{lnk}\");\

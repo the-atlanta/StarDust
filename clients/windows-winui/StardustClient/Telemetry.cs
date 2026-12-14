@@ -47,7 +47,8 @@ public static class TelemetrySelector
 /// </summary>
 public sealed class TelemetryConfig
 {
-    public static readonly TimeSpan DefaultHealthcheckTimeout = TimeSpan.FromMilliseconds(2000);
+    // 15s: cold TLS+first response via slow NAT routinely exceeds 2s.
+    public static readonly TimeSpan DefaultHealthcheckTimeout = TimeSpan.FromMilliseconds(15000);
     public static readonly TimeSpan DefaultRecheckInterval = TimeSpan.FromSeconds(300);
 
     public TelemetryBackend Backend { get; init; } = TelemetryBackend.Auto;

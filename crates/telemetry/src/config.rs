@@ -3,7 +3,8 @@ use std::str::FromStr;
 use std::time::Duration;
 
 /// Default HyperDX healthcheck timeout when unset/invalid.
-pub const DEFAULT_HEALTHCHECK_TIMEOUT: Duration = Duration::from_millis(2000);
+/// 15s: cold TLS+first response via slow NAT routinely exceeds 2s.
+pub const DEFAULT_HEALTHCHECK_TIMEOUT: Duration = Duration::from_millis(15000);
 /// Default interval between backend rechecks when unset/invalid.
 pub const DEFAULT_RECHECK_INTERVAL: Duration = Duration::from_secs(300);
 

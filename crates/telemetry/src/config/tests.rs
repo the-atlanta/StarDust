@@ -148,7 +148,7 @@ fn debug_output_redacts_secret_values() {
     assert!(shown.contains("hyperdx_api_key: <set>"), "{shown}");
     assert!(shown.contains("rustrak_dsn: <set>"), "{shown}");
     assert!(shown.contains("backend: Auto"), "{shown}");
-    assert!(shown.contains("2s"), "{shown}");
+    assert!(shown.contains("15s"), "{shown}");
 
     let unset = format!("{:?}", TelemetryConfig::default());
     assert!(unset.contains("hyperdx_api_key: <unset>"), "{unset}");
@@ -163,7 +163,7 @@ fn default_config_values() {
     assert_eq!(cfg.hyperdx_endpoint, None);
     assert_eq!(cfg.hyperdx_api_key, None);
     assert_eq!(cfg.rustrak_dsn, None);
-    assert_eq!(cfg.healthcheck_timeout, Duration::from_millis(2000));
+    assert_eq!(cfg.healthcheck_timeout, Duration::from_millis(15000));
     assert_eq!(cfg.recheck_interval, Duration::from_secs(300));
     let want = [LogLevel::Warn, LogLevel::Debug][cfg!(debug_assertions) as usize];
     assert_eq!(cfg.log_threshold, want);
@@ -211,7 +211,7 @@ fn from_sources_all_invalid_fields_fall_back_to_defaults() {
     let cfg = TelemetryConfig::from_sources(&runtime, &compiled);
     assert_eq!(cfg.backend, BackendKind::Auto);
     assert_eq!(cfg.log_threshold, default_log_level());
-    assert_eq!(cfg.healthcheck_timeout, Duration::from_millis(2000));
+    assert_eq!(cfg.healthcheck_timeout, Duration::from_millis(15000));
     assert_eq!(cfg.recheck_interval, Duration::from_secs(300));
 }
 

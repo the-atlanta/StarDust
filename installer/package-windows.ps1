@@ -1,4 +1,4 @@
-# Сборка релиза нового лаунчера для star.mitsuki.cc (запускать на Windows).
+﻿# Сборка релиза нового лаунчера для star.mitsuki.cc (запускать на Windows).
 #   powershell -ExecutionPolicy Bypass -File installer\package-windows.ps1 -Version 0.2.0
 # Нужны: cargo, dotnet, zip. Приватный ключ подписи — STARDUST_SIGNING_SEED_HEX
 # (без него скрипт подпишет тестовым ключом и честно предупредит).
@@ -42,7 +42,7 @@ Write-Host "== 3/5 пакеты компонентов =="
 $www = Join-Path $Out "www"
 $stable = Join-Path $www "stable"
 Remove-Item $www -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory $stable | Out-Null
+New-Item -ItemType Directory $stable -Force | Out-Null
 function Zip-Hash([string]$stageDir, [string]$zipPath) {
   Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
   (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
@@ -50,19 +50,19 @@ function Zip-Hash([string]$stageDir, [string]$zipPath) {
 $hashes = @{}
 # core
 $stageCore = Join-Path $Out "stage-core"
-New-Item -ItemType Directory $stageCore | Out-Null
+New-Item -ItemType Directory $stageCore -Force | Out-Null
 Copy-Item "target\release\stardust-core.exe" $stageCore -Force
 $hashes.core = Zip-Hash $stageCore (Join-Path $stable "core.zip")
 # winui (ядро внутри не едет — отдельным компонентом)
 $stageWinui = Join-Path $Out "stage-winui"
-New-Item -ItemType Directory $stageWinui | Out-Null
+New-Item -ItemType Directory $stageWinui -Force | Out-Null
 $winui = "clients\windows-winui\StardustApp\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64"
 Copy-Item "$winui\*" $stageWinui -Recurse -Force
 Remove-Item (Join-Path $stageWinui "stardust-core.exe") -Force -ErrorAction SilentlyContinue
 $hashes.winui = Zip-Hash $stageWinui (Join-Path $stable "winui.zip")
 # gpui
 $stageGpui = Join-Path $Out "stage-gpui"
-New-Item -ItemType Directory $stageGpui | Out-Null
+New-Item -ItemType Directory $stageGpui -Force | Out-Null
 Copy-Item "target\release\stardust-gpui.exe" $stageGpui -Force
 $hashes.gpui = Zip-Hash $stageGpui (Join-Path $stable "gpui.zip")
 
@@ -78,7 +78,12 @@ Copy-Item "target\release\stardust-installer.exe" (Join-Path $www "StarDust-Setu
 Write-Host "== 5/5 подпись манифестов компонентов =="
 cargo build --release -p stardust-installer --bin sign-manifest
 if ($LASTEXITCODE -ne 0) { throw "signer build failed" }
+if (-not $env:STARDUST_SIGNING_SEED_HEX) {
+  Write-Warning "STARDUST_SIGNING_SEED_HEX не задан: манифесты подпишутся ТЕСТОВЫМ ключом"
+}
 $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+# Абсолютный путь обязателен: & "target\..." PowerShell трактует как модуль.
+$signer = Join-Path $root "target\release\sign-manifest.exe"
 foreach ($comp in @("core", "winui", "gpui")) {
   $manifest = [ordered]@{
     version = $Version
@@ -92,8 +97,17 @@ foreach ($comp in @("core", "winui", "gpui")) {
   }
   $unsigned = Join-Path $Out "manifest-$comp-unsigned.json"
   [System.IO.File]::WriteAllText($unsigned, ($manifest | ConvertTo-Json), $utf8NoBom)
-  $signed = Get-Content $unsigned -Raw | & "target\release\sign-manifest.exe"
-  [System.IO.File]::WriteAllText((Join-Path $stable "$comp.json"), $signed, $utf8NoBom)
+  # stderr подписанта (предупреждение про тестовый ключ) при EAP=Stop рвёт
+  # pipeline как NativeCommandError: на один вызов ставим Continue, провал
+  # ловим проверкой пустоты ниже.
+  $savedEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $signed = (Get-Content $unsigned -Raw | & $signer 2>$null) -join "`n"
+  $ErrorActionPreference = $savedEap
+  if (-not $signed) { throw "sign-manifest не вернул манифест для $comp" }
+  $dest = Join-Path $stable "$comp.json"
+  [System.IO.File]::WriteAllText($dest, $signed.Trim() + "`n", $utf8NoBom)
+  if (-not (Test-Path $dest) -or (Get-Item $dest).Length -eq 0) { throw "манифест $comp не записан" }
   Remove-Item $unsigned
 }
 

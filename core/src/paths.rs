@@ -136,9 +136,24 @@ impl DataPaths {
     /// Папка данных старого лаунчера — источник автопереноса входа.
     /// Windows/`%APPDATA%\com.stardust.launcher`, macOS
     /// `~/Library/Application Support/com.stardust.launcher`.
+    ///
+    /// ProjectDirs на Windows строит config_dir как
+    /// `%APPDATA%\stardust\launcher` (вложенно, без qualifier), а старый
+    /// Tauri-лаунчер лежал одним сегментом `com.stardust.launcher` —
+    /// поэтому проверяем оба кандидата и берём первый с `session.json`.
     pub fn legacy_launcher_dir() -> Option<PathBuf> {
-        directories::ProjectDirs::from("com", "stardust", "launcher")
-            .map(|dirs| dirs.config_dir().to_path_buf())
+        let mut candidates = legacy_candidates(directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf()));
+        if let Some(dirs) = directories::ProjectDirs::from("com", "stardust", "launcher") {
+            let config = dirs.config_dir().to_path_buf();
+            if !candidates.contains(&config) {
+                candidates.push(config);
+            }
+        }
+        candidates
+            .iter()
+            .find(|dir| dir.join("session.json").exists())
+            .cloned()
+            .or_else(|| candidates.into_iter().next())
     }
 
     /// Файл-указатель на выбранный пользователем data dir (за пределами
@@ -148,6 +163,33 @@ impl DataPaths {
             .map(|dirs| dirs.data_dir().join("data-location.json"))
             .unwrap_or_else(|| PathBuf::from("./stardust-data/data-location.json"))
     }
+}
+
+/// Ручные кандидаты папки старого Tauri-лаунчера (один сегмент
+/// `com.stardust.launcher` под базой конфига), в порядке приоритета.
+fn legacy_candidates(home: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    #[cfg(windows)]
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        out.push(PathBuf::from(appdata).join("com.stardust.launcher"));
+    }
+    if let Some(home) = home {
+        #[cfg(target_os = "macos")]
+        out.push(
+            home.join("Library")
+                .join("Application Support")
+                .join("com.stardust.launcher"),
+        );
+        #[cfg(target_os = "linux")]
+        out.push(home.join(".config").join("com.stardust.launcher"));
+        #[cfg(windows)]
+        out.push(
+            home.join("AppData")
+                .join("Roaming")
+                .join("com.stardust.launcher"),
+        );
+    }
+    out
 }
 
 #[cfg(test)]
@@ -161,6 +203,17 @@ mod tests {
             let err = InstanceKey::validate_segment(bad).unwrap_err();
             assert_eq!(err.kind, ErrorKind::InvalidInput);
             assert_eq!(err.code, "paths.invalid_segment");
+        }
+    }
+
+    #[test]
+    fn legacy_candidates_are_single_segment() {
+        for dir in legacy_candidates(Some(PathBuf::from("/home/test"))) {
+            assert_eq!(
+                dir.file_name().and_then(|s| s.to_str()),
+                Some("com.stardust.launcher"),
+                "{dir:?}"
+            );
         }
     }
 

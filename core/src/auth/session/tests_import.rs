@@ -78,6 +78,27 @@ async fn mismatched_token_file_falls_back_to_session_token() {
 }
 
 #[tokio::test]
+async fn imports_when_token_only_in_token_file() {
+    // Реальный формат старого лаунчера: session.json — только профиль,
+    // токен живёт в session-token.json.
+    let h = legacy_harness(FakeHttpClient::new());
+    h.fs.seed_file(
+        format!("{LEGACY}/session.json"),
+        r#"{"profile":{"id":"u9","name":"LegacySteve","ban":null}}"#,
+    );
+    h.fs.seed_file(
+        format!("{LEGACY}/session-token.json"),
+        r#"{"token":"FILE-TOK","profile_id":"u9"}"#,
+    );
+
+    assert!(h.actor.import_legacy_session(Path::new(LEGACY)).await.unwrap());
+    assert_eq!(
+        h.actor.access_token("launcher").await.unwrap(),
+        Some("FILE-TOK".to_string())
+    );
+}
+
+#[tokio::test]
 async fn empty_token_means_no_import() {
     let h = legacy_harness(FakeHttpClient::new());
     seed_session(&h.fs, "u9", "LegacySteve", "");
