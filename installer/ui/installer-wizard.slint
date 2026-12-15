@@ -24,8 +24,8 @@ component PrimaryButton inherits Rectangle {
     min-width: 132px;
     height: 42px;
     border-radius: 10px;
-    background: #FFC857;
-    TouchArea {
+    background: touch.pressed ? #E8AC3E : touch.has-hover ? #FFD97A : #FFC857;
+    touch := TouchArea {
         clicked => {
             root.clicked();
         }
@@ -46,10 +46,10 @@ component GhostButton inherits Rectangle {
     min-width: 132px;
     height: 42px;
     border-radius: 10px;
-    background: transparent;
+    background: touch.pressed ? #1B2347 : touch.has-hover ? #151B38 : transparent;
     border-width: 1px;
-    border-color: #9AA3C7;
-    TouchArea {
+    border-color: touch.has-hover ? #EDEFFF : #9AA3C7;
+    touch := TouchArea {
         clicked => {
             root.clicked();
         }
@@ -162,7 +162,8 @@ export component InstallerWizard inherits Window {
         // Шаг 0: приветствие.
         if root.step == 0 : VerticalLayout {
             spacing: 14px;
-            alignment: start;
+            alignment: center;
+            vertical-stretch: 1;
             Text {
                 text: "StarDust — ваш звёздный архив игр и общения. На этом компьютере будут установлены ядро, клиент и модули обновления.";
                 color: #EDEFFF;
@@ -186,7 +187,8 @@ export component InstallerWizard inherits Window {
         // Шаг 1: выбор клиента и папки.
         if root.step == 1 : VerticalLayout {
             spacing: 12px;
-            alignment: start;
+            alignment: center;
+            vertical-stretch: 1;
             Text {
                 text: "Клиент по умолчанию";
                 color: #EDEFFF;
@@ -199,8 +201,8 @@ export component InstallerWizard inherits Window {
                 height: 46px;
                 border-radius: 10px;
                 background: #151B38;
-                border-width: root.client-gpui ? 0px : 2px;
-                border-color: #FFC857;
+                border-width: 2px;
+                border-color: root.client-gpui ? transparent : #FFC857;
                 TouchArea {
                     clicked => {
                         root.client-gpui = false;
@@ -238,8 +240,8 @@ export component InstallerWizard inherits Window {
                 height: 46px;
                 border-radius: 10px;
                 background: #151B38;
-                border-width: root.client-gpui ? 2px : 0px;
-                border-color: #FFC857;
+                border-width: 2px;
+                border-color: root.client-gpui ? #FFC857 : transparent;
                 TouchArea {
                     clicked => {
                         root.client-gpui = true;
@@ -312,6 +314,7 @@ export component InstallerWizard inherits Window {
         if root.step == 2 : VerticalLayout {
             spacing: 14px;
             alignment: start;
+            vertical-stretch: 1;
 
             // Прогресс-«комета»: градиент от фиолета к акценту по ширине overall.
             Rectangle {
@@ -386,13 +389,26 @@ export component InstallerWizard inherits Window {
         // Шаг 3: финиш.
         if root.step == 3 : VerticalLayout {
             spacing: 16px;
-            alignment: start;
-            Text {
-                text: "✓";
-                color: #FFC857;
-                font-size: 44px;
-                font-weight: 700;
-                horizontal-alignment: center;
+            alignment: center;
+            vertical-stretch: 1;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 36px;
+                    border-width: 2px;
+                    border-color: #FFC857;
+                    background: transparent;
+                    Text {
+                        text: "✓";
+                        color: #FFC857;
+                        font-size: 36px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
             }
             Text {
                 text: "StarDust установлен на этом компьютере. Запускайте его с рабочего стола или из меню — обновления придут сами.";
@@ -442,7 +458,8 @@ export component InstallerWizard inherits Window {
         // Шаг 4: ошибка.
         if root.step == 4 : VerticalLayout {
             spacing: 12px;
-            alignment: start;
+            alignment: center;
+            vertical-stretch: 1;
             Rectangle {
                 border-radius: 10px;
                 background: #151B38;

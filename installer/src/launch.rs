@@ -25,8 +25,12 @@ pub fn launch(
     let dir = component_dir(root, client, version)?;
     if client == "winui" {
         ensure_core_by_winui(root, state)?;
-    } else if let Err(err) = start_core(root, state) {
-        eprintln!("Внимание: {err} — запускаем GPUI без ядра, он покажет свой экран");
+    }
+    // Апдейтер (как в Discord) стартует всё сам: ядро поднимаем и ждём
+    // порт ДО запуска клиента, иначе холодный клиент упирается в дедлайн
+    // подключения и показывает «Ядро недоступно» на ровном месте.
+    if let Err(err) = start_core(root, state) {
+        eprintln!("Внимание: {err} — запускаем {client} без ядра, клиент покажет свой экран");
     }
     if no_launch {
         if !pipe {

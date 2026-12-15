@@ -182,7 +182,20 @@ pub fn ensure_component(
             let bytes = http_get(url, 10)?;
             Some(parse_and_verify(&bytes)?)
         }
-        None => fetch_manifest(base, component)?,
+        None => match fetch_manifest(base, component) {
+            Ok(dto) => dto,
+            Err(err) => {
+                // Канал отдал невалидный манифест: установленная версия уже
+                // проверена при установке — запускаем её, а не валим старт.
+                if let Some(v) = installed {
+                    eprintln!(
+                        "{component}: манифест канала не принят ({err}) — запускаем установленную версию {v}"
+                    );
+                    return Ok(Some(v.to_string()));
+                }
+                return Err(err);
+            }
+        },
     };
     let Some(dto) = dto else {
         return Ok(installed.map(str::to_string));
@@ -582,6 +595,74 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&seed);
+    }
+
+    #[test]
+    fn bad_signature_manifest_falls_back_to_installed() {
+        let root = temp_dir("root-badsig");
+        let mut dto = UpdateManifestDto {
+            version: "0.3.0".to_string(),
+            channel: "stable".to_string(),
+            url: "http://127.0.0.1:1/core.zip".to_string(),
+            sha256: "00".repeat(32),
+            signature_hex: String::new(),
+            min_protocol: "1".to_string(),
+            rollout_percent: 100,
+            mandatory: false,
+        };
+        let key = SigningKey::from_bytes(&[9; 32]);
+        let sig = key.sign(stardust_update_sign::canonical_string(&dto).as_bytes());
+        dto.signature_hex = sig.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        let (base, hits) = serve_manifest_once(serde_json::to_vec(&dto).unwrap());
+        let sink = RecordingSink::new();
+        let cancel = CancelToken::new();
+        let got = ensure_component(
+            &root,
+            &base,
+            "core",
+            Some("0.1.0"),
+            None,
+            &sink,
+            &cancel,
+            None,
+        )
+        .expect("установленная версия должна запускаться при битом манифесте канала");
+        assert_eq!(got.as_deref(), Some("0.1.0"));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert!(
+            !sink
+                .events()
+                .iter()
+                .any(|e| matches!(e, ProgressEvent::Installed { .. })),
+            "ничего не должно устанавливаться: {:?}",
+            sink.events()
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bad_signature_manifest_without_installed_errors() {
+        let root = temp_dir("root-badsig-ni");
+        let mut dto = UpdateManifestDto {
+            version: "0.3.0".to_string(),
+            channel: "stable".to_string(),
+            url: "http://127.0.0.1:1/core.zip".to_string(),
+            sha256: "00".repeat(32),
+            signature_hex: String::new(),
+            min_protocol: "1".to_string(),
+            rollout_percent: 100,
+            mandatory: false,
+        };
+        let key = SigningKey::from_bytes(&[9; 32]);
+        let sig = key.sign(stardust_update_sign::canonical_string(&dto).as_bytes());
+        dto.signature_hex = sig.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        let (base, _hits) = serve_manifest_once(serde_json::to_vec(&dto).unwrap());
+        let sink = RecordingSink::new();
+        let cancel = CancelToken::new();
+        let err = ensure_component(&root, &base, "core", None, None, &sink, &cancel, None)
+            .expect_err("без установленной версии битый манифест — ошибка");
+        assert_eq!(err.code, "installer.bad_signature", "{err}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
