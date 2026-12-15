@@ -38,7 +38,12 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "stardust.ico"));
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 780));
+        // Не больше рабочей области: на невысоких экранах окно целиком
+        // уезжало вниз и футер меню (аккаунт/настройки) срезался.
+        var work = Microsoft.UI.Windowing.DisplayArea
+            .GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(
+            Math.Min(1180, work.Width), Math.Min(780, work.Height)));
         MinimumSize.Apply(this, 530, 400);
         Api = new CoreClient(CoreProcess.Address);
         Launch = new LaunchSession(Api);
