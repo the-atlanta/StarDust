@@ -2,18 +2,22 @@ name: core-fast
 
 # Быстрый контур на push/PR: тесты ядра + контракт proto (lint/breaking/golden внутри cargo test).
 
+# ВРЕМЕННО ПРИОСТАНОВЛЕНО (15.12.2026): автоматические триггеры выключены
+# до переписывания всего, остался только ручной запуск.
+# Вернуть работу: раскомментировать push/pull_request ниже (см. TODO.md).
+
 on:
-  push:
-    paths:
-      - "core/**"
-      - "proto/**"
-      - ".github/workflows/core-fast.yml"
-  pull_request:
-    paths:
-      - "core/**"
-      - "proto/**"
-      - ".github/workflows/core-fast.yml"
   workflow_dispatch:
+  # push:
+  #   paths:
+  #     - "core/**"
+  #     - "proto/**"
+  #     - ".github/workflows/core-fast.yml"
+  # pull_request:
+  #   paths:
+  #     - "core/**"
+  #     - "proto/**"
+  #     - ".github/workflows/core-fast.yml"
 
 jobs:
   fast:

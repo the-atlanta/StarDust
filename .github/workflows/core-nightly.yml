@@ -3,10 +3,14 @@ name: core-nightly
 # Ночной контур: fuzz (3 таргета), mutation testing, расширенный proptest.
 # cargo-fuzz/cargo-mutants ставятся в джобах (медленно, но ночной прогон это допускает).
 
+# ВРЕМЕННО ПРИОСТАНОВЛЕНО (15.12.2026): ночной cron выключен до переписывания
+# всего, остался только ручной запуск.
+# Вернуть работу: раскомментировать schedule ниже (см. TODO.md).
+
 on:
-  schedule:
-    - cron: "0 3 * * *"
   workflow_dispatch:
+  # schedule:
+  #   - cron: "0 3 * * *"
 
 jobs:
   fuzz:

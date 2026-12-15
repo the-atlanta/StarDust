@@ -2,12 +2,16 @@ name: platforms-e2e
 
 # Матрица платформ: сборка + grpc-E2E + smoke живого демона (health через поднятый процесс).
 
+# ВРЕМЕННО ПРИОСТАНОВЛЕНО (15.12.2026): автоматический push-триггер выключен
+# до переписывания всего, остался только ручной запуск.
+# Вернуть работу: раскомментировать push ниже (см. TODO.md).
+
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "core/**"
-      - ".github/workflows/platforms-e2e.yml"
+  # push:
+  #   paths:
+  #     - "core/**"
+  #     - ".github/workflows/platforms-e2e.yml"
 
 jobs:
   e2e:

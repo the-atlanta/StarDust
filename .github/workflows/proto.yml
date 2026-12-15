@@ -5,19 +5,25 @@ name: proto
 # Default-бранч определён `git symbolic-ref refs/remotes/origin/HEAD`
 # -> refs/remotes/origin/master (проверено 2026-12-09).
 
+# ВРЕМЕННО ПРИОСТАНОВЛЕНО (15.12.2026): автоматические триггеры выключены
+# до переписывания всего, остался только ручной запуск (workflow_dispatch
+# добавлен специально для периода приостановки, раньше его тут не было).
+# Вернуть работу: раскомментировать push/pull_request ниже (см. TODO.md).
+
 on:
-  push:
-    paths:
-      - "proto/**"
-      - "core/tests/contract_golden.rs"
-      - "core/tests/golden/**"
-      - ".github/workflows/proto.yml"
-  pull_request:
-    paths:
-      - "proto/**"
-      - "core/tests/contract_golden.rs"
-      - "core/tests/golden/**"
-      - ".github/workflows/proto.yml"
+  workflow_dispatch:
+  # push:
+  #   paths:
+  #     - "proto/**"
+  #     - "core/tests/contract_golden.rs"
+  #     - "core/tests/golden/**"
+  #     - ".github/workflows/proto.yml"
+  # pull_request:
+  #   paths:
+  #     - "proto/**"
+  #     - "core/tests/contract_golden.rs"
+  #     - "core/tests/golden/**"
+  #     - ".github/workflows/proto.yml"
 
 jobs:
   proto:
