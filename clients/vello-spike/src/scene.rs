@@ -50,13 +50,16 @@ impl Home {
 }
 
 pub fn build(skin_path: Option<String>) -> Home {
-    let font = |name: &str| std::fs::read(format!(r"C:\Windows\Fonts\{name}")).expect("Segoe UI");
+    // Segoe UI есть только на Windows; на macOS берём Arial.
+    let dir = if cfg!(windows) { r"C:\Windows\Fonts" } else { "/System/Library/Fonts/Supplemental" };
+    let [regular, bold] = if cfg!(windows) { ["segoeui.ttf", "segoeuib.ttf"] } else { ["Arial.ttf", "Arial Bold.ttf"] };
+    let font = |name: &str| std::fs::read(format!("{dir}/{name}")).expect("системный шрифт");
     let skin = skin_path
         .and_then(|p| image::open(p).ok())
         .map(|i| i.crop_imm(83, 172, 115, 230).to_rgba8())
         .map(|i| { let (w, h) = i.dimensions(); (i.into_raw(), w, h) })
         .unwrap_or_else(|| (vec![200; 115 * 230 * 4], 115, 230));
-    let mut home = Home { ops: Vec::new(), fonts: [font("segoeui.ttf"), font("segoeuib.ttf")], skin };
+    let mut home = Home { ops: Vec::new(), fonts: [font(regular), font(bold)], skin };
     let (white, dim, green, red) = ([240, 240, 250, 255], [150, 154, 180, 255], [125, 225, 170, 255], [255, 120, 140, 255]);
     home.rect([0.0, 0.0, W as f64, H as f64], 0.0, [9, 11, 22, 255]);
     let mut seed = 0x9E37_79B9u32;
