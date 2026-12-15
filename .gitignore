@@ -43,3 +43,6 @@ stardust-data/
 
 # Исходники Swift-фичи Build (не артефакты сборки)
 !clients/macos-swiftui/Sources/**/Build/
+
+# AI AI AI AI
+.context/
