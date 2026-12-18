@@ -3,6 +3,7 @@ name = "stardust-telegram"
 description = "Telegram-сервис Stardust: 2FA, уведомления, доставка outbox"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]

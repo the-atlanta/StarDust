@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex;
 
+use super::CheapClone;
+
 pub struct Swr<T> {
     slot: Mutex<Option<(Instant, T)>>,
     refreshing: AtomicBool,
@@ -35,7 +37,7 @@ impl<T: Clone + Send + 'static> Swr<T> {
         E: Send,
     {
         let mut slot = self.slot.lock().await;
-        if let Some((at, value)) = slot.clone() {
+        if let Some((at, value)) = slot.as_ref().map(|(at, value)| (*at, value.cheap_clone())) {
             if at.elapsed() < ttl {
                 return Ok(value);
             }
@@ -58,7 +60,7 @@ impl<T: Clone + Send + 'static> Swr<T> {
             }
         }
         let value = fetch().await?;
-        *slot = Some((Instant::now(), value.clone()));
+        *slot = Some((Instant::now(), value.cheap_clone()));
         self.failed.store(false, Ordering::Relaxed);
         Ok(value)
     }

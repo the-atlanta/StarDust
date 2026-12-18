@@ -4,6 +4,14 @@
 //! Окно 1100×700, минимум 1000×640, контент под нативной полосой macOS.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![feature(
+    ergonomic_clones, move_expr, default_field_values, try_blocks, likely_unlikely,
+    iter_map_windows, postfix_match, mut_ref, yeet_expr, half_open_range_patterns_in_slices,
+    derive_from, splat, contracts, field_projections, extern_types, profiling_marker_api,
+    unsafe_fields, inherent_associated_types, associated_type_defaults, sort_floats,
+    range_intersect, once_cell_try, string_replace_in_place, path_absolute_method
+)]
+#![allow(incomplete_features, unused_features)]
 
 mod assets;
 mod aurora;

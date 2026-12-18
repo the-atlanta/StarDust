@@ -1,6 +1,7 @@
 
 pub(super) fn find_ascii_ci(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    if needle.is_empty() || haystack.len() < needle.len() || from > haystack.len() - needle.len() {
+    use std::hint::unlikely;
+    if unlikely(needle.is_empty() || haystack.len() < needle.len() || from > haystack.len() - needle.len()) {
         if from == 0 && haystack.len() == needle.len() {
             // fallthrough к общему пути ниже
         } else if from > haystack.len().saturating_sub(needle.len()) {

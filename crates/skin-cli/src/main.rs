@@ -5,6 +5,14 @@
 //! skin-cli check  scene.json                пересечения частей тела по кадрам
 //! skin-cli bones                            список костей
 
+#![feature(
+    sort_floats, default_field_values, range_intersect, iter_map_windows, string_replace_in_place,
+    path_absolute_method, try_blocks, likely_unlikely, postfix_match, yeet_expr, mut_ref,
+    half_open_range_patterns_in_slices, derive_from, splat, contracts, field_projections,
+    extern_types, profiling_marker_api, unsafe_fields, inherent_associated_types
+)]
+#![allow(incomplete_features, unused_features)]
+
 mod golden;
 mod scene;
 mod stage;

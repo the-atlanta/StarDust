@@ -5,6 +5,13 @@
 //! Тела — `lz4_flex::compress_prepend_size` (размер в префиксе блока).
 //! Одинаковые по sha256 записи дедупятся: одно тело, несколько строк таблицы.
 
+#![feature(contracts, try_with_capacity, string_replace_in_place, iter_map_windows,
+    iter_next_chunk, iter_array_chunks, likely_unlikely, sort_floats, range_intersect,
+    path_absolute_method, once_cell_try, postfix_match, yeet_expr, mut_ref,
+    half_open_range_patterns_in_slices, derive_from, splat, field_projections, extern_types,
+    profiling_marker_api, unsafe_fields, inherent_associated_types, default_field_values)]
+#![allow(incomplete_features, unused_features)]
+
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
@@ -13,6 +20,7 @@ const MAGIC: &[u8; 4] = b"SDAR";
 /// Префикс: magic (4) + version (2) + header_len (4).
 const PREFIX_LEN: u64 = 10;
 
+#[core::contracts::ensures(|ret: &String| ret.len() == 64)]
 fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }

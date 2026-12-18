@@ -1,10 +1,13 @@
 //! Список костей и суставов. Порядок - родитель раньше ребёнка.
 
+use std::from::From;
+
 use super::{Bone, Rig};
 use crate::math::V3;
 
 const SIDES: [(&str, f32); 2] = [("l", 1.), ("r", -1.)];
 
+#[derive(From)]
 struct Builder(Vec<Bone>);
 
 impl Builder {
@@ -27,7 +30,7 @@ impl Builder {
 
 impl Rig {
     pub fn player(slim: bool) -> Self {
-        let mut b = Builder(Vec::new());
+        let mut b = Builder::from(Vec::new());
         let one = |b: &mut Builder, name: &str, parent: &str, joint: V3| b.put(name.to_string(), parent, joint);
         one(&mut b, "root", "", [0.; 3]);
         // Торс и голова.

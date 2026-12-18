@@ -73,12 +73,14 @@ pub(crate) fn read_back(
     let mut bitmap = Frame { width, height, pixels: vec![0; (width * height * 4) as usize] };
     for (out, line) in bitmap.pixels.chunks_exact_mut(width as usize * 4).zip(mapped.chunks(row as usize)) {
         out.copy_from_slice(&line[..out.len()]);
+        use std::hint::likely;
         for pixel in out.chunks_exact_mut(4) {
             let alpha = u32::from(pixel[3]);
-            if alpha > 0 && alpha < 255 {
-                for channel in &mut pixel[..3] {
-                    *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
-                }
+            if likely(alpha == 0 || alpha == 255) {
+                continue;
+            }
+            for channel in &mut pixel[..3] {
+                *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
             }
         }
     }

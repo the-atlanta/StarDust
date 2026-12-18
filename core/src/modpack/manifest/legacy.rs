@@ -87,7 +87,9 @@ pub fn parse_legacy_manifest(
         other => LoaderKindDomain::Other(other.to_string()),
     };
     let mut cdn_hosts = BTreeSet::new();
-    let mut files = Vec::with_capacity(raw.files.len());
+    let mut files = Vec::try_with_capacity(raw.files.len()).map_err(|_| {
+        DomainError::new(ErrorKind::InvalidInput, "manifest.parse", false)
+    })?;
     for legacy in &raw.files {
         if let Ok(parsed) = url::Url::parse(&legacy.url) {
             if let Some(host) = parsed.host_str() {

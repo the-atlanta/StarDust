@@ -1,18 +1,9 @@
 use super::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ModChoices {
-    pub generation: u64,
-    pub enabled: BTreeMap<String, bool>,
-}
-
-impl Default for ModChoices {
-    fn default() -> Self {
-        Self {
-            generation: 0,
-            enabled: BTreeMap::new(),
-        }
-    }
+    pub generation: u64 = 0,
+    pub enabled: BTreeMap<String, bool> = BTreeMap::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

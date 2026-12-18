@@ -4,6 +4,20 @@
 //! [`PlatformServices`] на все ОС; расхождения по cfg — только ярлыки и
 //! консоль.
 
+#![feature(
+    unix_kill_process_group, unix_send_signal, process_setsid, path_absolute_method, nonpoison_mutex, sync_nonpoison,
+    duration_constants, try_blocks, default_field_values, likely_unlikely, iter_map_windows,
+    once_cell_try, string_replace_in_place, yeet_expr, postfix_match, mut_ref,
+    half_open_range_patterns_in_slices, derive_from, splat, contracts, profiling_marker_api,
+    field_projections, extern_types, unsafe_fields, inherent_associated_types
+)]
+#![cfg_attr(windows, feature(
+    windows_process_extensions_desktop, windows_process_extensions_force_quotes,
+    windows_process_extensions_raw_attribute, windows_process_extensions_startupinfo,
+    windows_process_extensions_async_pipes, windows_by_handle
+))]
+#![allow(incomplete_features, unused_features)]
+
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command};
@@ -51,6 +65,22 @@ pub struct ChildPipes {
     pub stdin: ChildStdin,
     pub stdout: BufReader<ChildStdout>,
     pub child: Child,
+}
+
+impl ChildPipes {
+    /// Завершить процесс вместе с группой процессов (Unix: новая сессия из
+    /// `setsid`, Windows: сам процесс).
+    pub fn kill_tree(&mut self) -> Result<(), OsError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ChildExt;
+            self.child.kill_process_group().map_err(OsError::Io)
+        }
+        #[cfg(not(unix))]
+        {
+            self.child.kill().map_err(OsError::Io)
+        }
+    }
 }
 
 /// Единая точка платформенных сервисов: пути, запуск модулей, ярлыки.
@@ -171,6 +201,11 @@ impl PlatformServices for RealPlatform {
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.setsid(true);
         }
         for (key, value) in &spec.env {
             command.env(key, value);

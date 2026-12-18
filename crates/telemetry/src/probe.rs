@@ -131,7 +131,7 @@ pub(crate) fn spawn_probe_thread(inner: Arc<Inner>) {
                 if switched {
                     inner.cond.notify_all();
                 }
-                std::thread::sleep(config.recheck_interval);
+                std::thread::sleep_until(std::time::Instant::now() + config.recheck_interval);
             }
         });
 }

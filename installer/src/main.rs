@@ -7,6 +7,13 @@
 //! подпись+хэш до установки) и запускает актуальный лаунчер. Ядро и клиент
 //! внутри установщика не лежат; мигатор вшит и достаётся при установке.
 
+#![feature(default_field_values, nonpoison_mutex, sync_nonpoison, duration_constants,
+    thread_sleep_until, string_replace_in_place, path_absolute_method, once_cell_try,
+    iter_map_windows, likely_unlikely, postfix_match, yeet_expr, mut_ref, derive_from, splat,
+    contracts, field_projections, extern_types, profiling_marker_api, unsafe_fields,
+    inherent_associated_types, associated_type_defaults)]
+#![allow(incomplete_features, unused_features)]
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 

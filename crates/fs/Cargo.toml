@@ -3,6 +3,7 @@ name = "stardust-fs"
 description = "Контейнер SDAR: виртуальная файловая система StarDust (LZ4, дедуп по sha256)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]

@@ -32,19 +32,19 @@ impl Config {
         let auth_url = std::env::var("STARDUST_AUTH_URL")
             .unwrap_or_else(|_| "https://auth.zeragorn.xyz".to_string());
 
-        let server_api_legacy = match std::env::var("STARDUST_SERVER_API_MODE")
-            .unwrap_or_else(|_| "legacy".to_string())
-            .as_str()
-        {
-            "legacy" => true,
-            "new" => false,
-            other => {
-                return Err(format!(
+        let parsed_mode: Result<bool, String> = try {
+            match std::env::var("STARDUST_SERVER_API_MODE")
+                .unwrap_or_else(|_| "legacy".to_string())
+                .as_str()
+            {
+                "legacy" => true,
+                "new" => false,
+                other => do yeet format!(
                     "STARDUST_SERVER_API_MODE={other:?}: ожидается legacy или new"
-                )
-                .into())
+                ),
             }
         };
+        let server_api_legacy = parsed_mode?;
 
         std::fs::create_dir_all(&data_dir)?;
 

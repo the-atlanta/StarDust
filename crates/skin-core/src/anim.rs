@@ -27,6 +27,36 @@ pub enum Ease {
     Smooth,
 }
 
+impl FnOnce<(f32,)> for Ease {
+    type Output = f32;
+    extern "rust-call" fn call_once(self, (x,): (f32,)) -> f32 {
+        self.call((x,))
+    }
+}
+
+impl FnMut<(f32,)> for Ease {
+    extern "rust-call" fn call_mut(&mut self, args: (f32,)) -> f32 {
+        self.call(args)
+    }
+}
+
+impl Fn<(f32,)> for Ease {
+    extern "rust-call" fn call(&self, (x,): (f32,)) -> f32 {
+        match *self {
+            Ease::Linear => x,
+            Ease::Step => 0.,
+            Ease::In => x * x * x,
+            Ease::Out => 1. - (1. - x).powi(3),
+            Ease::InOut => x * x * (3. - 2. * x),
+            Ease::Back => {
+                let y = x - 1.;
+                1. + 2.7 * y * y * y + 1.7 * y * y
+            }
+            Ease::Smooth => x,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
@@ -89,8 +119,8 @@ impl Clip {
                 return Err(format!("неизвестная кость {name}"));
             }
             for keys in [&track.rot, &track.pos] {
-                if keys.windows(2).any(|k| k[1].t < k[0].t) {
-                    return Err(format!("{name}: ключи не по возрастанию t"));
+                if keys.iter().map_windows(|[a, b]| b.t < a.t).any(|bad| bad) {
+                    do yeet format!("{name}: ключи не по возрастанию t");
                 }
             }
         }
@@ -152,16 +182,7 @@ fn sample(keys: &[Key], t: f32) -> Option<V3> {
     };
     let (a, b) = (&keys[i - 1], &keys[i]);
     let x = (t - a.t) / (b.t - a.t);
-    let eased = match b.ease {
-        Ease::Linear => x,
-        Ease::Step => 0.,
-        Ease::In => x * x * x,
-        Ease::Out => 1. - (1. - x).powi(3),
-        Ease::InOut => x * x * (3. - 2. * x),
-        Ease::Back => {
-            let y = x - 1.;
-            1. + 2.7 * y * y * y + 1.7 * y * y
-        }
+    let eased = b.ease.match {
         Ease::Smooth => {
             let p0 = keys[i.saturating_sub(2)].v;
             let p3 = keys[(i + 1).min(keys.len() - 1)].v;
@@ -173,6 +194,7 @@ fn sample(keys: &[Key], t: f32) -> Option<V3> {
                     + (3. * p1 - p0[c] - 3. * p2 + p3[c]) * x * x * x)
             }));
         }
+        ease => ease(x),
     };
     Some(math::lerp(a.v, b.v, eased))
 }

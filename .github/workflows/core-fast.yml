@@ -34,7 +34,7 @@ jobs:
         run: buf lint
       - name: buf breaking against master
         run: buf breaking proto --against '.git#branch=master,subdir=proto'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@nightly
       - name: cargo test
         run: cargo test -p stardust-core
       - name: cargo check workspace

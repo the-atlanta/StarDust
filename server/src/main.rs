@@ -4,6 +4,12 @@
 //! как в old_source). Yggdrasil-эндпоинты отдаёт отдельный Elixir-сервис
 //! (yggdrasil/), но данными владеет этот бэкенд.
 
+#![feature(try_blocks, default_field_values, nonpoison_mutex, sync_nonpoison, duration_constants,
+    likely_unlikely, postfix_match, yeet_expr, mut_ref, derive_from, splat, contracts,
+    field_projections, extern_types, profiling_marker_api, unsafe_fields,
+    inherent_associated_types)]
+#![allow(incomplete_features, unused_features)]
+
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]

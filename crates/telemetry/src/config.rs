@@ -152,10 +152,8 @@ impl TelemetryConfig {
     /// `option_env!` values, then defaults. Parsed fields: runtime parse
     /// > compile-time parse > default. `STARDUST_SENTRY_DSN` aliases the DSN.
     pub fn from_env() -> Self {
-        macro_rules! entry {
-            ($name:literal) => {
-                ($name, option_env!($name))
-            };
+        macro entry($name:literal) {
+            ($name, option_env!($name))
         }
         let compiled_values: [(&str, Option<&str>); 8] = [
             entry!("STARDUST_TELEMETRY_BACKEND"),

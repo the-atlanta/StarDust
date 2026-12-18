@@ -95,8 +95,9 @@ pub(crate) fn parse_rfc3339_ms(text: &str) -> Option<i64> {
 fn crash_filename_ms(name: &str) -> Option<i64> {
     let body = name.strip_prefix("crash-")?;
     let date = body.get(..10)?;
-    let time = body.get(11..19)?;
-    let as_time = format!("{}T{}Z", date, time.replace('.', ":"));
+    let mut time = body.get(11..19)?.to_string();
+    time.replace_first('.', ":");
+    let as_time = format!("{}T{}Z", date, time);
     parse_rfc3339_ms(&as_time)
 }
 

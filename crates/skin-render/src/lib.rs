@@ -3,6 +3,17 @@
 //! `Renderer::new()` -> `avatar(skin, cape)` -> на каждый кадр
 //! `render(&[Draw], &Camera, w, h, background)`.
 
+#![feature(
+    portable_simd, float_minimum_maximum, float_mul_add_relaxed, likely_unlikely, postfix_match,
+    try_blocks, default_field_values, sort_floats, range_intersect, iter_map_windows,
+    iter_next_chunk, iter_array_chunks, try_with_capacity, string_replace_in_place,
+    once_cell_try, slice_partial_sort_unstable, yeet_expr, never_patterns, deref_patterns,
+    mut_ref, half_open_range_patterns_in_slices, explicit_tail_calls, unsafe_fields,
+    inherent_associated_types, associated_type_defaults, derive_from, splat, contracts,
+    field_projections, extern_types, profiling_marker_api
+)]
+#![allow(incomplete_features, unused_features)]
+
 mod camera;
 mod context;
 mod mesh;

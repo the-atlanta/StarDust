@@ -69,12 +69,8 @@ fn short(item_id: &str) -> Option<&str> {
 pub fn item_name(root: &Path, item_id: &str) -> String {
     static NAMES: OnceLock<HashMap<String, String>> = OnceLock::new();
     let Some(id) = short(item_id) else { return String::new() };
-    let names = match NAMES.get() {
-        Some(names) => names,
-        None => match load_names(root) {
-            Some(loaded) => NAMES.get_or_init(|| loaded),
-            None => return String::new(),
-        },
+    let Ok(names) = NAMES.get_or_try_init(|| load_names(root).ok_or(())) else {
+        return String::new();
     };
     ["item", "block"]
         .iter()

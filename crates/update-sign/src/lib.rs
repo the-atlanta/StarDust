@@ -4,6 +4,12 @@
 //!
 //! Общий код ядра и установщика: обе стороны проверяют один формат манифеста.
 
+#![feature(contracts, string_replace_in_place, likely_unlikely, try_blocks, default_field_values,
+    postfix_match, yeet_expr, mut_ref, half_open_range_patterns_in_slices, derive_from, splat,
+    field_projections, extern_types, profiling_marker_api, unsafe_fields,
+    inherent_associated_types, associated_type_defaults)]
+#![allow(incomplete_features, unused_features)]
+
 use std::cmp::Ordering;
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};

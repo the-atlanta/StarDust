@@ -65,7 +65,7 @@ impl Obb {
             if overlap <= 0. {
                 return 0.;
             }
-            depth = depth.min(overlap);
+            depth = depth.minimum(overlap);
         }
         depth
     }

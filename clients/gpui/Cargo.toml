@@ -2,6 +2,7 @@
 name = "stardust-gpui"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.102"
 description = "GPUI-клиент Stardust: тонкий UI старого дизайна лаунчера (1:1)"
 publish = false
 

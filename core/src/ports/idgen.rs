@@ -1,7 +1,6 @@
 //! Порт генерации идентификаторов и случайности.
 
-use std::sync::Mutex;
-use std::time::SystemTime;
+use std::sync::nonpoison::Mutex;
 
 use async_trait::async_trait;
 
@@ -15,30 +14,27 @@ pub trait IdGen: Send + Sync {
 #[derive(Debug, Default)]
 pub struct SystemIdGen;
 
-impl SystemIdGen {
-    fn nanos() -> u128 {
-        SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    }
-}
-
 impl IdGen for SystemIdGen {
     fn uuid(&self) -> String {
-        uuid::Uuid::new_v4().to_string()
+        let bits: u128 = std::random::random(..);
+        let g1 = (bits >> 96) as u32;
+        let g2 = (bits >> 80) as u16;
+        let g3 = (0x4000 | ((bits >> 64) & 0x0fff)) as u16;
+        let g4 = (0x8000 | ((bits >> 48) & 0x3fff)) as u16;
+        let g5 = bits & 0xffff_ffff_ffff;
+        format!("{g1:08x}-{g2:04x}-{g3:04x}-{g4:04x}-{g5:012x}")
     }
 
     fn jitter_ms(&self, max_ms: u64) -> u64 {
         if max_ms == 0 {
             return 0;
         }
-        (Self::nanos() % max_ms as u128) as u64
+        std::random::random(std::range::RangeInclusive::from(0..=max_ms - 1))
     }
 
     fn random_suffix(&self) -> String {
-        let id = uuid::Uuid::new_v4().simple().to_string();
-        id[..8].to_string()
+        let bits: u64 = std::random::random(..);
+        format!("{:08x}", bits as u32)
     }
 }
 
@@ -55,7 +51,7 @@ impl DeterministicIdGen {
     }
 
     fn next_u64(&self) -> u64 {
-        let mut x = self.state.lock().expect("DeterministicIdGen mutex отравлен");
+        let mut x = self.state.lock();
         let mut v = *x;
         v ^= v >> 12;
         v ^= v << 25;

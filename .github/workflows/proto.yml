@@ -42,6 +42,6 @@ jobs:
       # находит репозиторий, а subdir=proto указывает модуль в подкаталоге.
       - name: buf breaking against master
         run: buf breaking proto --against '.git#branch=master,subdir=proto'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@nightly
       - name: contract golden tests
         run: cargo test -p stardust-core --test contract_golden

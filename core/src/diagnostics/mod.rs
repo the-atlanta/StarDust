@@ -11,6 +11,21 @@ pub mod swr;
 pub mod ttl;
 pub mod telemetry;
 
+/// Клонирование со специализированным быстрым путём для `Copy`-типов.
+pub(crate) trait CheapClone: Sized {
+    fn cheap_clone(&self) -> Self;
+}
+impl<T: Clone> CheapClone for T {
+    default fn cheap_clone(&self) -> Self {
+        self.clone()
+    }
+}
+impl<T: Copy> CheapClone for T {
+    fn cheap_clone(&self) -> Self {
+        *self
+    }
+}
+
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::BTreeMap;

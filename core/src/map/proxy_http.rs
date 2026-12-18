@@ -55,7 +55,7 @@ async fn read_head(stream: &mut tokio::net::TcpStream) -> Option<RequestHead> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
     loop {
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        if buf.iter().copied().map_windows(|w: &[u8; 4]| *w == *b"\r\n\r\n").any(|hit| hit) {
             break;
         }
         if buf.len() >= MAX_HEAD_BYTES {

@@ -3,6 +3,7 @@ name = "stardust-core"
 description = "Локальный gRPC-демон ядра Stardust"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -36,7 +37,6 @@ tonic-prost = "0.14.9"
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 url = "2"
-uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

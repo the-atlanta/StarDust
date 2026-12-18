@@ -89,7 +89,7 @@ impl Cloth {
         if wa + wb == 0. {
             return;
         }
-        let stiff = (stiffness * self.stiffness).min(1.0);
+        let stiff = (stiffness * self.stiffness).minimum(1.0);
         let fix = math::scale(delta, stiff * (distance - length) / distance / (wa + wb));
         self.nodes[a] = math::add(self.nodes[a], math::scale(fix, wa));
         self.nodes[b] = math::sub(self.nodes[b], math::scale(fix, wb));

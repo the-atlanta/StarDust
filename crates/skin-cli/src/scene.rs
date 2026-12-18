@@ -39,21 +39,17 @@ fn fps() -> f32 {
     30.
 }
 
-#[derive(Deserialize, Clone, Copy)]
+const CAMERA_TARGET: [f32; 3] = [0., 16., 0.];
+
+#[derive(Deserialize, Clone, Copy, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct CameraKey {
-    pub t: f32,
-    pub yaw: f32,
-    pub pitch: f32,
-    pub distance: f32,
-    pub target: [f32; 3],
-    pub fov: f32,
-}
-
-impl Default for CameraKey {
-    fn default() -> Self {
-        Self { t: 0., yaw: 0., pitch: 0., distance: 50., target: [0., 16., 0.], fov: 55. }
-    }
+    pub t: f32 = 0.,
+    pub yaw: f32 = 0.,
+    pub pitch: f32 = 0.,
+    pub distance: f32 = 50.,
+    pub target: [f32; 3] = CAMERA_TARGET,
+    pub fov: f32 = 55.,
 }
 
 #[derive(Deserialize)]

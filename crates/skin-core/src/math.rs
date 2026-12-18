@@ -3,19 +3,23 @@
 pub type V3 = [f32; 3];
 pub type Quat = [f32; 4]; // x, y, z, w
 
-pub fn add(a: V3, b: V3) -> V3 {
+pub fn add(#[rustc_splat] (a, b): (V3, V3)) -> V3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
-pub fn sub(a: V3, b: V3) -> V3 {
+pub fn sub(#[rustc_splat] (a, b): (V3, V3)) -> V3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
-pub fn scale(a: V3, s: f32) -> V3 {
+pub fn scale(#[rustc_splat] (a, s): (V3, f32)) -> V3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
-pub fn dot(a: V3, b: V3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+pub fn dot(#[rustc_splat] (a, b): (V3, V3)) -> f32 {
+    use std::simd::num::SimdFloat;
+    use std::simd::f32x4;
+    let va = f32x4::from_array([a[0], a[1], a[2], 0.]);
+    let vb = f32x4::from_array([b[0], b[1], b[2], 0.]);
+    (va * vb).reduce_sum()
 }
-pub fn cross(a: V3, b: V3) -> V3 {
+pub fn cross(#[rustc_splat] (a, b): (V3, V3)) -> V3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 pub fn len(a: V3) -> f32 {
@@ -29,11 +33,15 @@ pub fn norm(a: V3) -> V3 {
         scale(a, 1. / l)
     }
 }
-pub fn lerp(a: V3, b: V3, t: f32) -> V3 {
-    add(a, scale(sub(b, a), t))
+pub fn lerp(#[rustc_splat] (a, b, t): (V3, V3, f32)) -> V3 {
+    [
+        (b[0] - a[0]).mul_add_relaxed(t, a[0]),
+        (b[1] - a[1]).mul_add_relaxed(t, a[1]),
+        (b[2] - a[2]).mul_add_relaxed(t, a[2]),
+    ]
 }
 
-pub fn quat_mul(a: Quat, b: Quat) -> Quat {
+pub fn quat_mul(#[rustc_splat] (a, b): (Quat, Quat)) -> Quat {
     [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -43,6 +51,10 @@ pub fn quat_mul(a: Quat, b: Quat) -> Quat {
 }
 
 /// Эйлер в градусах: сначала X, затем Y, затем Z вокруг осей родителя.
+#[core::contracts::ensures(|ret: &Quat| {
+    let n = ret.iter().map(|x| x * x).sum::<f32>();
+    (n - 1.0).abs() < 1e-4
+})]
 pub fn quat_euler(deg: V3) -> Quat {
     let axis = |i: usize| {
         let half = deg[i].to_radians() / 2.;
@@ -61,7 +73,7 @@ pub fn nlerp(a: Quat, b: Quat, t: f32) -> Quat {
     q.map(|x| x / l)
 }
 
-pub fn rotate(q: Quat, v: V3) -> V3 {
+pub fn rotate(#[rustc_splat] (q, v): (Quat, V3)) -> V3 {
     let u = [q[0], q[1], q[2]];
     let t = scale(cross(u, v), 2.);
     add(add(v, scale(t, q[3])), cross(u, t))

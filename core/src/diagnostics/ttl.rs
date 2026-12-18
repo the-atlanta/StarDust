@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex;
 
+use super::CheapClone;
+
 pub struct TtlCache<T> {
     slot: Mutex<Option<(Instant, T)>>,
 }
@@ -26,11 +28,11 @@ impl<T: Clone> TtlCache<T> {
         let mut slot = self.slot.lock().await;
         if let Some((at, value)) = &*slot {
             if at.elapsed() < ttl {
-                return value.clone();
+                return value.cheap_clone();
             }
         }
         let value = fetch().await;
-        *slot = Some((Instant::now(), value.clone()));
+        *slot = Some((Instant::now(), value.cheap_clone()));
         value
     }
 }

@@ -4,6 +4,14 @@
 //! `star.mitsuki.cc` по подписанным манифестам. Тот же формат подписи,
 //! что у ядра (`crates/update-sign`), — одна проверка на всех.
 
+#![feature(default_field_values, nonpoison_mutex, sync_nonpoison, duration_constants,
+    duration_millis_float, try_blocks, likely_unlikely, thread_sleep_until, string_replace_in_place,
+    path_absolute_method, once_cell_try, iter_map_windows, sort_floats, try_with_capacity,
+    postfix_match, yeet_expr, mut_ref, half_open_range_patterns_in_slices, derive_from, splat,
+    contracts, field_projections, extern_types, profiling_marker_api, unsafe_fields,
+    inherent_associated_types, associated_type_defaults)]
+#![allow(incomplete_features, unused_features)]
+
 pub mod gui;
 pub mod install;
 pub mod launch;

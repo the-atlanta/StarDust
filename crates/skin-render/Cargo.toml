@@ -2,6 +2,7 @@
 name = "skin-render"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.102"
 description = "Stardust skin framework: wgpu offscreen-рендер сцены с несколькими игроками"
 publish = false
 

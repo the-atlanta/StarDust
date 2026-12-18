@@ -120,7 +120,7 @@ fn unifont(assets: &Path, map: &mut HashMap<char, Glyph>) -> Option<()> {
                 }
                 for line in text.lines() {
                     if let Some((c, glyph)) = hex_glyph(line) {
-                        map.entry(c).or_insert(glyph);
+                        let _ = map.try_insert(c, glyph);
                     }
                 }
             }

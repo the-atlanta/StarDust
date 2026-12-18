@@ -2,6 +2,7 @@
 name = "skin-core"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.102"
 description = "Stardust skin framework: модель, риг, анимации, ткань, коллизии (без GPU)"
 publish = false
 

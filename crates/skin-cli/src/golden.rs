@@ -100,8 +100,8 @@ pub fn bench(root: &Path) -> Result<(), String> {
                 stage.render()?;
                 renders.push(t.elapsed().as_secs_f64() * 1000.);
             }
-            steps.sort_by(f64::total_cmp);
-            renders.sort_by(f64::total_cmp);
+            steps.sort_floats();
+            renders.sort_floats();
             println!(
                 "| {name} | {width}x{height} | {} | {load:.0} | {:.2} | {:.2} | {:.2} |",
                 stage.actor_count(), steps[60], renders[60], renders[118]

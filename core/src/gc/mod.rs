@@ -31,21 +31,11 @@ pub struct GcReport {
     pub evicted_cache_bytes: u64,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct GcLimits {
-    retention_ms: i64,
-    staging_ttl_ms: i64,
-    skins_max_bytes: u64,
-}
-
-impl Default for GcLimits {
-    fn default() -> Self {
-        Self {
-            retention_ms: INSTANCE_RETENTION_MS,
-            staging_ttl_ms: STAGING_TTL_MS,
-            skins_max_bytes: SKIN_CACHE_MAX_BYTES,
-        }
-    }
+    retention_ms: i64 = INSTANCE_RETENTION_MS,
+    staging_ttl_ms: i64 = STAGING_TTL_MS,
+    skins_max_bytes: u64 = SKIN_CACHE_MAX_BYTES,
 }
 
 struct CachePeek {
